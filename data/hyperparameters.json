@@ -1,0 +1,61 @@
+{
+  "SARIMAX (selected)": {
+    "order": [
+      1,
+      1,
+      1
+    ],
+    "seasonal_order": [
+      1,
+      0,
+      0,
+      52
+    ],
+    "target": "log weekly gross",
+    "exog": [
+      "week_sin",
+      "week_cos",
+      "month_sin",
+      "month_cos",
+      "christmas",
+      "new_year",
+      "thanksgiving"
+    ],
+    "enforce_stationarity": false,
+    "enforce_invertibility": false,
+    "fit": "parameters estimated on data before 2016-04-03; state updated through 2020-03-01"
+  },
+  "Linear regression": {
+    "pipeline": "StandardScaler + ordinary least squares",
+    "tuning": "none"
+  },
+  "Random forest": {
+    "n_estimators": 200,
+    "max_depth": 12,
+    "min_samples_leaf": 2,
+    "random_state": 42,
+    "selection": "lowest validation RMSE (MAE essentially tied with max_depth=None)",
+    "searched": [
+      {
+        "max_depth": 6,
+        "min_samples_leaf": 5
+      },
+      {
+        "max_depth": 12,
+        "min_samples_leaf": 2
+      },
+      {
+        "max_depth": null,
+        "min_samples_leaf": 2
+      }
+    ]
+  },
+  "Same as last week": {
+    "rule": "next week = this week",
+    "tuning": "none"
+  },
+  "Same week last year": {
+    "rule": "next week = same week 52 weeks earlier",
+    "tuning": "none"
+  }
+}

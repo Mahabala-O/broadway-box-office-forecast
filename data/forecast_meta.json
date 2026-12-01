@@ -1,0 +1,35 @@
+{
+  "data_end": "2020-03-01",
+  "time_origin": "1985-06-09",
+  "weeks_per_year": 52.17857142857143,
+  "band_halfwidth": 3058645.061059128,
+  "band_coverage_pct": 84.80392156862744,
+  "band_rule": "90th percentile of absolute SARIMAX errors, validation years 2013-2015",
+  "demo_forecast_2020_03_08": 28939429.86326617,
+  "features": [
+    "gross_lag_1",
+    "gross_lag_2",
+    "gross_lag_4",
+    "gross_lag_52",
+    "gross_mean_4",
+    "gross_mean_13",
+    "gross_change_1",
+    "shows_lag_1",
+    "performances_lag_1",
+    "seats_sold_lag_1",
+    "week_sin",
+    "week_cos",
+    "month_sin",
+    "month_cos",
+    "time_years"
+  ],
+  "sarimax_exog": [
+    "week_sin",
+    "week_cos",
+    "month_sin",
+    "month_cos",
+    "christmas",
+    "new_year",
+    "thanksgiving"
+  ]
+}

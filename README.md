@@ -1,0 +1,65 @@
+# Broadway Box Office Seasonality
+
+Seasonal patterns and next-week revenue forecasts for the whole Broadway market, 1985–2020.
+Team 7, BANA 212 (Data and Programming for Analytics): Brandt Tabula, Celine Sun, Huong Le, Mikhail Orlov.
+
+**Live app:** _add the Streamlit Community Cloud link here_
+
+## What's in the app
+
+1. **Executive summary:** the data, why it matters, and what we found, in plain language.
+2. **Descriptive analytics:** growth by season, the monthly and weekly seasonal pattern, attendance vs. price, the holiday peak, and week-to-week spread.
+3. **Model performance:** SARIMAX, linear regression, random forest and two baselines, scored on a 204-week holdout (2016-04-03 to 2020-03-01), with predicted vs. actual, error by month and the best hyperparameters.
+4. **Interactive prediction:** pick a model and see a live forecast. SARIMAX forecasts 1–12 weeks past March 1, 2020 with a ±$3.06M planning band. Linear regression and random forest let you set the week of the year, last week's revenue and the number of shows running.
+
+Headline result: SARIMAX misses an average week by about $1.9M, 32% better than assuming next week matches this week.
+
+## Repo layout
+
+```
+app.py                 Streamlit app (loads saved files only, never trains)
+train_and_save.py      Builds the data, validates, scores the holdout, fits and saves the models
+requirements.txt       Pinned versions (the pickled models depend on them)
+.streamlit/config.toml Theme
+models/                sarimax.pkl, linear_regression.joblib, random_forest.joblib
+data/                  Processed CSV/JSON files the app reads, plus data/raw/ (source CSVs)
+notebook/              Team notebook (Broadway_Seasonality.1.ipynb)
+```
+
+## Run locally
+
+Use Python 3.13. The models were saved with the exact versions in `requirements.txt`.
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+To rebuild the models and data files from scratch (about 2 minutes):
+
+```bash
+python train_and_save.py
+```
+
+The script checks every number against the team's notebook and slides and prints PASS/FAIL for each.
+
+## Deploy (Streamlit Community Cloud)
+
+1. Push this repo to a public GitHub repository.
+2. At share.streamlit.io choose **Create app**, pick the repo and branch, and set the main file to `app.py`.
+3. Under **Advanced settings**, set Python to **3.13** to match the saved models.
+4. Deploy, then open the URL in an incognito window to confirm it's public.
+
+## Method in brief
+
+- Weekly market totals from every show's weekly gross (nominal dollars). Descriptive charts use inflation-adjusted dollars (March 2020 CPI) and a seasonal index where 100 is an average week of that season.
+- Target: total Broadway revenue next week. Every forecast is one week ahead and uses only data known before that week.
+- Train on data before 2013, choose settings with expanding-window validation on 2013, 2014 and 2015, then score once on the holdout.
+- SARIMAX: order (1,1,1), seasonal order (1,0,0,52), log revenue, with week/month sin and cos plus Christmas, New Year's and Thanksgiving flags as exogenous inputs.
+
+## Data
+
+Playbill weekly grosses compiled by Alex Cookson:
+[grosses.csv](https://raw.githubusercontent.com/tacookson/data/master/broadway-grosses/grosses.csv) and
+[cpi.csv](https://raw.githubusercontent.com/tacookson/data/master/broadway-grosses/cpi.csv).
+There are 47,524 show-week rows across 1,122 shows, from June 1985 to March 1, 2020. The 2019–20 season is incomplete and left out of the seasonal averages. One week (2015-12-27) is missing from the source data.
