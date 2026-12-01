@@ -7,8 +7,10 @@ Team 7, BANA 212 (Data and Programming for Analytics): Brandt Tabula, Celine Sun
 
 ## What's in the app
 
-1. **Executive summary:** the data, why it matters, and what we found, in plain language.
-2. **Descriptive analytics:** growth by season, the monthly and weekly seasonal pattern, attendance vs. price, the holiday peak, and week-to-week spread.
+A planning guide for producers, styled after the team's slide deck.
+
+1. **Executive summary:** the data, why it matters, and what we found, in plain language, plus six producer takeaways (when to price up, where discounts pay off, how much budget buffer to keep).
+2. **Descriptive analytics:** a season planner that looks up any week of the season and suggests producer moves, then growth by season, the monthly and weekly pattern, attendance vs. price, the holiday peak, where seats go unsold, and week-to-week spread.
 3. **Model performance:** SARIMAX, linear regression, random forest and two baselines, scored on a 204-week holdout (2016-04-03 to 2020-03-01), with predicted vs. actual, error by month and the best hyperparameters.
 4. **Interactive prediction:** pick a model and see a live forecast. SARIMAX forecasts 1–12 weeks past March 1, 2020 with a ±$3.06M planning band. Linear regression and random forest let you set the week of the year, last week's revenue and the number of shows running.
 
@@ -18,12 +20,14 @@ Headline result: SARIMAX misses an average week by about $1.9M, 32% better than 
 
 ```
 app.py                 Streamlit app (loads saved files only, never trains)
+ui.py                  Styling and HTML building blocks that match the slide deck
 train_and_save.py      Builds the data, validates, scores the holdout, fits and saves the models
 requirements.txt       Pinned versions (the pickled models depend on them)
 .streamlit/config.toml Theme
 models/                sarimax.pkl, linear_regression.joblib, random_forest.joblib
 data/                  Processed CSV/JSON files the app reads, plus data/raw/ (source CSVs)
 notebook/              Team notebook (Broadway_Seasonality.1.ipynb)
+.github/workflows/     keep-awake.yml: visits the live app every 6 hours so it doesn't sleep
 ```
 
 ## Run locally
@@ -49,6 +53,10 @@ The script checks every number against the team's notebook and slides and prints
 2. At share.streamlit.io choose **Create app**, pick the repo and branch, and set the main file to `app.py`.
 3. Under **Advanced settings**, set Python to **3.13** to match the saved models.
 4. Deploy, then open the URL in an incognito window to confirm it's public.
+5. Keep it awake: Community Cloud puts apps to sleep after several hours without visitors. In the GitHub repo, go to
+   **Settings → Secrets and variables → Actions → Variables** and add `STREAMLIT_APP_URL` with the app's URL.
+   The `keep-awake` workflow then opens the app every 6 hours and clicks the wake-up button if it has gone to sleep.
+   You can also run it by hand from the **Actions** tab.
 
 ## Method in brief
 

@@ -1,0 +1,24 @@
+# Visits the Streamlit Community Cloud app every 6 hours so it doesn't go to
+# sleep, and clicks the "wake up" button if it already has.
+# Set the app's URL once: repo Settings > Secrets and variables > Actions >
+# Variables > New repository variable, name STREAMLIT_APP_URL.
+name: Keep Streamlit app awake
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    if: ${{ vars.STREAMLIT_APP_URL != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - run: node scripts/keep_awake.mjs
+        env:
+          APP_URL: ${{ vars.STREAMLIT_APP_URL }}

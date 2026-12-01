@@ -1,0 +1,253 @@
+"""Look and feel for the app, matching Team 7's slide deck.
+
+Bebas Neue headlines, Courier Prime labels, Inter body text, cream paper,
+ticket red, taupe context bars and dashed "ticket stub" cards.
+"""
+
+from __future__ import annotations
+
+import html as _html
+
+import plotly.graph_objects as go
+import streamlit as st
+
+# Deck colors
+PAPER = "#FFF8EF"      # content slides
+SAND = "#EDE4D3"       # title slide / cards
+TICKET = "#C8323C"     # ticket red (title slide)
+RED = "#A8262F"        # deep red: headlines, highlights, best model
+TAUPE = "#8F7E6A"      # context bars
+INK = "#231A16"        # text, actuals, baselines
+MUTED = "#5A4D44"      # secondary text
+RULE = "#D9CCB6"       # gridlines and rules
+BLUSH = "#F3E0DD"      # light red fill
+PINK = "#E9C9CC"       # range bar
+
+MONO = "'Courier Prime', 'Courier New', monospace"
+SANS = "'Inter', system-ui, sans-serif"
+DISPLAY = "'Bebas Neue', 'Oswald', Impact, sans-serif"
+
+
+def _clean(s: str) -> str:
+    """Collapse indentation so Streamlit never treats HTML as a code block."""
+    return " ".join(line.strip() for line in s.strip().splitlines())
+
+
+def html(s: str) -> None:
+    st.html(_clean(s))
+
+
+def esc(s) -> str:
+    return _html.escape(str(s))
+
+
+CSS = f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Courier+Prime:wght@400;700&family=Inter:wght@400;500;600;700&display=swap');
+
+html, body, .stApp, [data-testid="stAppViewContainer"] {{ background: {PAPER}; }}
+.stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp button, .stApp div {{ font-family: {SANS}; }}
+.stApp .eyebrow, .stApp .kicker, .stApp .tag, .stApp .kv, .stApp .source, .stApp .footer, .stApp .footer span,
+.stApp .timeline div, .stApp .range-labels, .stApp .range-labels span, .stApp .ticket .stat .k {{ font-family: {MONO} !important; }}
+.stApp .headline, .stApp .big, .stApp .num, .stApp .stats .v, .stApp .ticket h1, .stApp .ticket .stat .v {{ font-family: {DISPLAY} !important; }}
+.stApp {{ color: {INK}; }}
+header[data-testid="stHeader"] {{ background: transparent; }}
+[data-testid="stToolbar"], [data-testid="stDecoration"], #MainMenu {{ display: none !important; }}
+.block-container {{ max-width: 1180px; padding-top: 2.2rem; padding-bottom: 3rem; }}
+
+/* Tabs as ticket buttons */
+[data-testid="stTabs"] [role="tablist"] {{ gap: 8px; border-bottom: 2px dashed {RULE}; padding-bottom: 12px; flex-wrap: wrap; }}
+[data-testid="stTabs"] [role="tab"] {{
+  background: {SAND}; border: 1.5px dashed {TAUPE}; border-radius: 10px; padding: 9px 13px;
+  height: auto;
+}}
+[data-testid="stTabs"] [role="tab"] p {{
+  font-family: {MONO} !important; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.08em; font-size: 0.8rem; color: {INK};
+}}
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] {{ background: {RED}; border: 1.5px solid {RED}; }}
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] p {{ color: {PAPER}; }}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"] {{ display: none; }}
+
+/* Widget labels in the deck's mono style */
+[data-testid="stWidgetLabel"] p {{
+  font-family: {MONO} !important; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.12em; font-size: 0.78rem; color: {RED};
+}}
+
+/* Components */
+.eyebrow {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+  color: {RED}; font-size: 0.82rem; margin: 0 0 0.2rem 0; }}
+.headline {{ font-family: {DISPLAY}; color: {INK}; font-size: clamp(2.1rem, 4.6vw, 3.3rem); line-height: 0.98;
+  letter-spacing: 0.005em; margin: 0 0 0.5rem 0; font-weight: 400; }}
+.headline.sm {{ font-size: clamp(1.7rem, 3.4vw, 2.4rem); }}
+.dek {{ font-family: {SANS}; color: {MUTED}; font-size: 1.08rem; line-height: 1.5; margin: 0 0 1rem 0; max-width: 62rem; }}
+.section {{ margin-top: 2.6rem; }}
+.caption {{ font-family: {SANS}; color: {MUTED}; font-size: 0.98rem; line-height: 1.55; margin: 0.2rem 0 0.8rem 0; max-width: 64rem; }}
+.source {{ font-family: {MONO}; color: {MUTED}; font-size: 0.8rem; margin-top: 0.4rem; }}
+
+.ticket {{ display: flex; flex-wrap: wrap; background: {TICKET}; color: {PAPER}; border-radius: 18px;
+  position: relative; overflow: hidden; margin: 0 0 1.6rem 0; }}
+.ticket .main {{ flex: 1 1 520px; padding: 34px 38px 32px 38px; }}
+.ticket .stub {{ flex: 0 0 190px; padding: 30px 30px; border-left: 2px dashed rgba(255,248,239,0.8); position: relative; }}
+.ticket .stub:before, .ticket .stub:after {{ content: ""; position: absolute; left: -15px; width: 28px; height: 28px;
+  border-radius: 50%; background: {PAPER}; }}
+.ticket .stub:before {{ top: -14px; }} .ticket .stub:after {{ bottom: -14px; }}
+.ticket .kicker {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.24em; font-size: 0.78rem; text-transform: uppercase; }}
+.ticket h1 {{ font-family: {DISPLAY}; font-weight: 400; font-size: clamp(2.6rem, 6.4vw, 4.6rem); line-height: 0.95;
+  margin: 18px 0 14px 0; color: {PAPER}; padding: 0; }}
+.ticket .sub {{ font-size: 1.12rem; margin: 0 0 14px 0; opacity: 0.95; }}
+.ticket .names {{ font-weight: 700; font-size: 1.02rem; }}
+.ticket .stat {{ margin-bottom: 16px; }}
+.ticket .stat .k {{ font-family: {MONO}; letter-spacing: 0.2em; font-size: 0.72rem; text-transform: uppercase; }}
+.ticket .stat .v {{ font-family: {DISPLAY}; font-size: 2.6rem; line-height: 1; }}
+@media (max-width: 760px) {{
+  .ticket .stub {{ flex: 1 1 100%; border-left: none; border-top: 2px dashed rgba(255,248,239,0.8);
+    display: flex; gap: 26px; padding: 18px 26px; }}
+  .ticket .stub:before, .ticket .stub:after {{ display: none; }}
+  .ticket .main {{ padding: 26px 24px; }}
+}}
+
+.grid {{ display: grid; gap: 16px; }}
+.g2 {{ grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }}
+.g3 {{ grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }}
+.g4 {{ grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }}
+.card {{ background: {SAND}; border: 1.6px dashed {RED}; border-radius: 12px; padding: 20px 22px; }}
+.card.plain {{ border-color: {TAUPE}; }}
+.card.paper {{ background: {PAPER}; }}
+.card h4 {{ font-family: {SANS}; font-weight: 700; font-size: 1.08rem; margin: 0 0 8px 0; color: {INK}; padding: 0; }}
+.card p {{ margin: 0; line-height: 1.55; color: {MUTED}; font-size: 0.98rem; }}
+.card .tag {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.18em; font-size: 0.74rem; color: {RED};
+  text-transform: uppercase; margin-bottom: 8px; }}
+.card .num {{ font-family: {DISPLAY}; color: {RED}; font-size: 2.6rem; line-height: 1; margin-bottom: 8px; }}
+.hl {{ color: {RED}; font-weight: 700; }}
+
+.stats {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; margin: 0.6rem 0 0.4rem 0; }}
+.stats .s {{ border-left: 4px solid {RED}; padding: 2px 0 2px 16px; }}
+.stats .v {{ font-family: {DISPLAY}; color: {RED}; font-size: clamp(2.4rem, 4.4vw, 3.4rem); line-height: 1; }}
+.stats .l {{ color: {MUTED}; font-size: 0.98rem; line-height: 1.35; margin-top: 4px; }}
+
+.move {{ background: {PAPER}; border: 1.6px dashed {TAUPE}; border-radius: 10px; padding: 12px 16px; margin: 0.4rem 0 0.4rem 0; }}
+.move .tag {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.18em; font-size: 0.72rem; color: {RED}; text-transform: uppercase; }}
+.move p {{ margin: 4px 0 0 0; color: {INK}; line-height: 1.5; }}
+
+.banner {{ background: {SAND}; border-left: 5px solid {RED}; border-radius: 6px; padding: 12px 16px; color: {INK}; margin-bottom: 1rem; }}
+.banner b {{ font-family: {MONO}; letter-spacing: 0.12em; text-transform: uppercase; color: {RED}; font-size: 0.82rem; }}
+
+table.deck {{ width: 100%; border-collapse: collapse; font-size: 0.98rem; margin: 0.4rem 0 0.6rem 0; }}
+table.deck th {{ background: {RED}; color: {PAPER}; font-weight: 600; padding: 12px 12px; text-align: center; border: 1px solid #E8DCCB; }}
+table.deck th:first-child, table.deck td:first-child {{ text-align: left; }}
+table.deck td {{ padding: 11px 12px; text-align: center; border: 1px solid #E8DCCB; background: #FBF4EA; }}
+table.deck tr:nth-child(even) td {{ background: #F5EDE1; }}
+table.deck tr.best td {{ background: #F2DADB; color: {RED}; font-weight: 700; }}
+.tablewrap {{ overflow-x: auto; }}
+
+.range {{ position: relative; height: 26px; background: {PINK}; border-radius: 13px; margin: 22px 8px 8px 8px; }}
+.range .dot {{ position: absolute; top: 50%; width: 44px; height: 44px; border-radius: 50%; background: {RED};
+  border: 4px solid {PAPER}; transform: translate(-50%, -50%); }}
+.range-labels {{ display: flex; justify-content: space-between; font-family: {MONO}; font-weight: 700; color: {MUTED}; font-size: 0.9rem; }}
+.range-labels .mid {{ color: {RED}; }}
+.big {{ font-family: {DISPLAY}; color: {INK}; font-size: clamp(3rem, 7vw, 5rem); line-height: 0.95; }}
+.big.red {{ color: {RED}; }}
+.kv {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.16em; font-size: 0.76rem; color: {RED}; text-transform: uppercase; margin-top: 6px; }}
+
+.kvgrid {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }}
+@media (max-width: 520px) {{ .kvgrid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+.flow {{ display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 12px; align-items: stretch; }}
+.flow .arrow {{ align-self: center; color: {RED}; font-size: 1.6rem; }}
+.flow .card ul {{ margin: 6px 0 0 0; padding-left: 1.1rem; color: {INK}; }}
+@media (max-width: 760px) {{ .flow {{ grid-template-columns: 1fr; }} .flow .arrow {{ transform: rotate(90deg); justify-self: center; }} }}
+.timeline {{ display: flex; border-radius: 8px; overflow: hidden; font-family: {MONO}; font-weight: 700; letter-spacing: 0.16em;
+  font-size: 0.8rem; text-transform: uppercase; margin-top: 18px; }}
+.timeline div {{ padding: 12px 14px; white-space: nowrap; }}
+
+.footer {{ display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 2px dashed {RULE};
+  margin-top: 3rem; padding-top: 14px; font-family: {MONO}; color: {MUTED}; font-size: 0.82rem; }}
+</style>
+"""
+
+
+def inject_css() -> None:
+    st.html(CSS)
+
+
+# --------------------------------------------------------------------------
+# Building blocks
+# --------------------------------------------------------------------------
+def section_head(eyebrow: str, headline: str, dek: str = "", small: bool = False, first: bool = False) -> None:
+    cls = "headline sm" if small else "headline"
+    wrap = "" if first else "section"
+    html(f"""<div class="{wrap}"><div class="eyebrow">{eyebrow}</div><div class="{cls}">{headline}</div>
+             {f'<div class="dek">{dek}</div>' if dek else ''}</div>""")
+
+
+def caption(text: str) -> None:
+    html(f'<div class="caption">{text}</div>')
+
+
+def producer_move(text: str, tag: str = "Producer move") -> None:
+    html(f'<div class="move"><div class="tag">{tag}</div><p>{text}</p></div>')
+
+
+def source(text: str = "Source: Playbill, via Alex Cookson’s Broadway grosses dataset · CPI: US Bureau of Labor Statistics") -> None:
+    html(f'<div class="source">{text}</div>')
+
+
+def stats(items: list[tuple[str, str]]) -> None:
+    body = "".join(f'<div class="s"><div class="v">{v}</div><div class="l">{l}</div></div>' for v, l in items)
+    html(f'<div class="stats">{body}</div>')
+
+
+def cards(items: list[dict], cols: str = "g2", style: str = "") -> None:
+    out = []
+    for it in items:
+        parts = []
+        if it.get("num"):
+            parts.append(f'<div class="num">{it["num"]}</div>')
+        if it.get("tag"):
+            parts.append(f'<div class="tag">{it["tag"]}</div>')
+        if it.get("title"):
+            parts.append(f'<h4>{it["title"]}</h4>')
+        parts.append(f'<p>{it["body"]}</p>')
+        out.append(f'<div class="card {style}">{"".join(parts)}</div>')
+    html(f'<div class="grid {cols}">{"".join(out)}</div>')
+
+
+def table(header: list[str], rows: list[list[str]], best_row: int | None = None) -> None:
+    th = "".join(f"<th>{h}</th>" for h in header)
+    trs = []
+    for i, r in enumerate(rows):
+        cls = ' class="best"' if i == best_row else ""
+        trs.append(f"<tr{cls}>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>")
+    html(f'<div class="tablewrap"><table class="deck"><thead><tr>{th}</tr></thead><tbody>{"".join(trs)}</tbody></table></div>')
+
+
+# --------------------------------------------------------------------------
+# Plotly styling
+# --------------------------------------------------------------------------
+PLOT_CONFIG = {"displayModeBar": False, "responsive": True}
+
+
+def style(fig: go.Figure, height: int = 380, y_title: str = "", x_title: str = "",
+          legend: bool = True, ypct: bool = False) -> go.Figure:
+    fig.update_layout(
+        height=height, margin=dict(l=6, r=16, t=36 if legend else 14, b=8),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family=MONO, color=INK, size=13), showlegend=legend,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0,
+                    font=dict(family=SANS, size=13, color=INK)),
+        hoverlabel=dict(bgcolor=PAPER, font=dict(family=SANS, color=INK, size=13), bordercolor=RULE),
+        bargap=0.28,
+    )
+    fig.update_xaxes(title=dict(text=x_title, font=dict(family=SANS, color=MUTED, size=13)),
+                     gridcolor="rgba(0,0,0,0)", zeroline=False, showline=False, ticks="",
+                     tickfont=dict(family=MONO, color=INK))
+    fig.update_yaxes(title=dict(text=y_title, font=dict(family=SANS, color=MUTED, size=13)),
+                     gridcolor=RULE, zeroline=False, showline=False, ticks="",
+                     tickfont=dict(family=MONO, color=MUTED),
+                     ticksuffix="%" if ypct else "")
+    return fig
+
+
+def plot(fig: go.Figure) -> None:
+    st.plotly_chart(fig, width="stretch", config=PLOT_CONFIG)
