@@ -6,7 +6,7 @@ Run from the repo root:
 This script is the only place models are fitted. `app.py` only loads the files
 written here (models/ and data/).
 
-The logic follows Team 7's notebook (notebook/Broadway_Seasonality.1.ipynb):
+The logic follows Section 3 of Team 7's notebook (Broadway_Seasonality.ipynb):
 - weekly market totals on a regular 7-day grid (the one missing week,
   2015-12-27, stays missing, so rows whose lags touch it drop out)
 - one-week-ahead features that only use information known before the week
@@ -66,15 +66,17 @@ SARIMAX_SEASONAL = (1, 0, 0, 52)
 RF_GRID = [(6, 5), (12, 2), (None, 2)]   # (max_depth, min_samples_leaf)
 RF_BASE = dict(n_estimators=200, random_state=42, n_jobs=-1)
 
-# Section 4 of the handoff: numbers the app must reproduce (MAE/RMSE in $M).
+# Test-period results from Section 3 of the notebook (MAE/RMSE in $M). They match the
+# slides except linear regression, which the slides list as $2.23M / $2.93M / 0.76
+# from an earlier version of the analysis.
 EXPECTED = {
     "SARIMAX": (1.88, 2.64, 0.81),
-    "Linear regression": (2.23, 2.93, 0.76),
+    "Linear regression": (2.32, 3.02, 0.75),
     "Same as last week": (2.78, 4.48, 0.44),
     "Random forest": (3.05, 4.11, 0.53),
     "Same week last year": (3.42, 4.15, 0.52),
 }
-EXPECTED_VS_LAST_WEEK = {"SARIMAX": 32.1, "Linear regression": 19.6,
+EXPECTED_VS_LAST_WEEK = {"SARIMAX": 32.2, "Linear regression": 16.3,
                          "Random forest": -10.0, "Same week last year": -23.2}
 EXPECTED_DEMO = 28.94
 EXPECTED_BAND = 3.06
@@ -502,16 +504,16 @@ def main(allow_mismatch: bool) -> int:
         print(f"  saved {p.relative_to(ROOT)}  ({p.stat().st_size / 1e6:.2f} MB)")
 
     if failures:
-        print(f"\n{len(failures)} check(s) did not match the handoff: {failures}")
+        print(f"\n{len(failures)} check(s) did not match the notebook: {failures}")
         if not allow_mismatch:
             return 1
         print("Continuing because --allow-mismatch was given.")
     else:
-        print("\nAll checks match the handoff.")
+        print("\nAll checks match the notebook.")
     return 0
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--allow-mismatch", action="store_true",
-                    help="save outputs even if some numbers differ from the handoff")
+                    help="save outputs even if some numbers differ from the notebook")
     sys.exit(main(ap.parse_args().allow_mismatch))

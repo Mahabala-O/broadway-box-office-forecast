@@ -27,7 +27,7 @@ requirements.txt       Pinned versions (the pickled models depend on them)
 .streamlit/config.toml Theme
 models/                sarimax.pkl, linear_regression.joblib, random_forest.joblib
 data/                  Processed CSV/JSON files the app reads, plus data/raw/ (source CSVs)
-Broadway_Seasonality.ipynb  Team notebook: data prep, seasonal analysis, first ML models
+Broadway_Seasonality.ipynb  Team notebook: data prep, seasonal analysis, and (Section 3) next-week revenue forecasting
 .github/workflows/     keep-awake.yml: visits the live app every 6 hours so it doesn't sleep
 ```
 
@@ -46,7 +46,7 @@ To rebuild the models and data files from scratch (about 2 minutes):
 python train_and_save.py
 ```
 
-The script checks every number against the team's notebook and slides and prints PASS/FAIL for each.
+The script checks every number against Section 3 of the notebook and prints PASS/FAIL for each. The slides list linear regression at $2.23M from an earlier version of the analysis; the notebook and app use the rerun result, $2.32M.
 
 ## Deploy (Streamlit Community Cloud)
 
