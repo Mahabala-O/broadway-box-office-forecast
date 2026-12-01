@@ -3,24 +3,25 @@
 Seasonal patterns and next-week revenue forecasts for the whole Broadway market, 1985–2020.
 Team 7, BANA 212 (Data and Programming for Analytics): Brandt Tabula, Celine Sun, Huong Le, Mikhail Orlov.
 
-**Live app:** _add the Streamlit Community Cloud link here_
+**Live app:** https://broadway-box-office-forecast-rfdeuj6zxkws6vdrvmt3p4.streamlit.app
 
 ## What's in the app
 
 A planning guide for producers, styled after the team's slide deck.
 
 1. **Executive summary:** the data, why it matters, and what we found, in plain language, plus six producer takeaways (when to price up, where discounts pay off, how much budget buffer to keep).
-2. **Descriptive analytics:** a season planner that looks up any week of the season and suggests producer moves, then growth by season, the monthly and weekly pattern, attendance vs. price, the holiday peak, where seats go unsold, and week-to-week spread.
-3. **Model performance:** SARIMAX, linear regression, random forest and two baselines, scored on a 204-week holdout (2016-04-03 to 2020-03-01), with predicted vs. actual, error by month and the best hyperparameters.
-4. **Interactive prediction:** pick a model and see a live forecast. SARIMAX forecasts 1–12 weeks past March 1, 2020 with a ±$3.06M planning band. Linear regression and random forest let you set the week of the year, last week's revenue and the number of shows running.
+2. **Descriptive analytics:** holiday weeks as their own category (each measured against regular weeks of its month), a toggle that separates them from the monthly averages, a season planner that looks up any week of the season and suggests producer moves, then growth by season, the monthly and weekly pattern, attendance vs. price, the holiday peak, where seats go unsold, and week-to-week spread.
+3. **Model performance:** SARIMAX (as in the slides), SARIMAX + all holidays, linear regression, random forest and two baselines, scored on a 204-week holdout (2016-04-03 to 2020-03-01), with predicted vs. actual, accuracy on holiday vs. regular weeks, error by month and the best hyperparameters.
+4. **Interactive prediction:** pick a model and see a live forecast. Either SARIMAX model forecasts 1–12 weeks past March 1, 2020, with a planning band that widens for holiday weeks. Linear regression and random forest let you set the week of the year, last week's revenue and the number of shows running.
 
-Headline result: SARIMAX misses an average week by about $1.9M, 32% better than assuming next week matches this week.
+Headline result: SARIMAX misses an average week by about $1.9M, 32% better than assuming next week matches this week. Adding the other holiday weeks as inputs cuts that to $1.7M (38% better).
 
 ## Repo layout
 
 ```
 app.py                 Streamlit app (loads saved files only, never trains)
 ui.py                  Styling and HTML building blocks that match the slide deck
+calendar_features.py   Holiday calendar and calendar features, shared by training and the app
 train_and_save.py      Builds the data, validates, scores the holdout, fits and saves the models
 requirements.txt       Pinned versions (the pickled models depend on them)
 .streamlit/config.toml Theme
@@ -64,6 +65,8 @@ The script checks every number against the team's notebook and slides and prints
 - Target: total Broadway revenue next week. Every forecast is one week ahead and uses only data known before that week.
 - Train on data before 2013, choose settings with expanding-window validation on 2013, 2014 and 2015, then score once on the holdout.
 - SARIMAX: order (1,1,1), seasonal order (1,0,0,52), log revenue, with week/month sin and cos plus Christmas, New Year's and Thanksgiving flags as exogenous inputs.
+- Holidays: eight holiday weeks (Thanksgiving, Christmas, New Year's, Presidents' Day weekend and break, Easter and the week after, Memorial Day, July 4, Labor Day), tagged when the holiday falls in the Monday–Sunday reporting week. Each is compared with regular weeks of the same month in the same season. "SARIMAX + all holidays" adds the five extra holidays as inputs; it was better on both the 2013–15 validation years and the test period.
+- Planning bands: the 90th percentile of one-week-ahead validation misses, measured separately for regular and holiday weeks. The slides use one band (±$3.06M) for every week, which covered 88% of regular test weeks but only 71% of holiday weeks.
 
 ## Data
 

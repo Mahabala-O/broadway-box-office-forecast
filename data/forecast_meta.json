@@ -5,7 +5,23 @@
   "band_halfwidth": 3058645.061059128,
   "band_coverage_pct": 84.80392156862744,
   "band_rule": "90th percentile of absolute SARIMAX errors, validation years 2013-2015",
+  "bands": {
+    "SARIMAX": {
+      "all": 3058645.061059128,
+      "regular": 2679229.02434841,
+      "holiday": 6015223.526484279
+    },
+    "SARIMAX + all holidays": {
+      "all": 2765846.2861502343,
+      "regular": 2512785.6819924805,
+      "holiday": 4877782.215850762
+    }
+  },
   "demo_forecast_2020_03_08": 28939429.86326617,
+  "demo_forecasts": {
+    "SARIMAX": 28939429.86326617,
+    "SARIMAX + all holidays": 28640819.290343646
+  },
   "features": [
     "gross_lag_1",
     "gross_lag_2",
@@ -31,5 +47,34 @@
     "christmas",
     "new_year",
     "thanksgiving"
-  ]
+  ],
+  "sarimax_variants": {
+    "SARIMAX": [
+      "week_sin",
+      "week_cos",
+      "month_sin",
+      "month_cos",
+      "christmas",
+      "new_year",
+      "thanksgiving"
+    ],
+    "SARIMAX + all holidays": [
+      "week_sin",
+      "week_cos",
+      "month_sin",
+      "month_cos",
+      "christmas",
+      "new_year",
+      "thanksgiving",
+      "presidents_day",
+      "easter_break",
+      "memorial_day",
+      "july_4",
+      "labor_day"
+    ]
+  },
+  "sarimax_files": {
+    "SARIMAX": "sarimax.pkl",
+    "SARIMAX + all holidays": "sarimax_holidays.pkl"
+  }
 }

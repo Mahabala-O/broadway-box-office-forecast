@@ -31,6 +31,9 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
+from calendar_features import (BASE_HOLIDAY_FLAGS, CALENDAR_EXOG, EXTRA_HOLIDAY_FLAGS, WEEKS_PER_YEAR,
+                               calendar_features, holiday_labels, sarimax_exog)
+
 warnings.filterwarnings("ignore")
 
 ROOT = Path(__file__).resolve().parent
@@ -44,7 +47,6 @@ TRAIN_END = "2013-01-01"          # training data is everything before this
 VALIDATION_YEARS = [2013, 2014, 2015]
 HOLDOUT_START = "2016-04-03"
 HOLDOUT_END = "2020-03-01"
-WEEKS_PER_YEAR = 365.25 / 7       # period for the week-of-year sin/cos
 
 FEATURES = [
     "gross_lag_1", "gross_lag_2", "gross_lag_4", "gross_lag_52",
@@ -52,8 +54,13 @@ FEATURES = [
     "shows_lag_1", "performances_lag_1", "seats_sold_lag_1",
     "week_sin", "week_cos", "month_sin", "month_cos", "time_years",
 ]
-SARIMAX_EXOG = ["week_sin", "week_cos", "month_sin", "month_cos",
-                "christmas", "new_year", "thanksgiving"]
+SARIMAX_EXOG = CALENDAR_EXOG + BASE_HOLIDAY_FLAGS          # as in the notebook and slides
+# Same model with every holiday week from calendar_features.HOLIDAYS as an input
+SARIMAX_VARIANTS = {
+    "SARIMAX": SARIMAX_EXOG,
+    "SARIMAX + all holidays": SARIMAX_EXOG + list(EXTRA_HOLIDAY_FLAGS),
+}
+SARIMAX_FILES = {"SARIMAX": "sarimax.pkl", "SARIMAX + all holidays": "sarimax_holidays.pkl"}
 SARIMAX_ORDER = (1, 1, 1)
 SARIMAX_SEASONAL = (1, 0, 0, 52)
 RF_GRID = [(6, 5), (12, 2), (None, 2)]   # (max_depth, min_samples_leaf)
@@ -144,36 +151,32 @@ def forecast_market(grosses: pd.DataFrame) -> pd.DataFrame:
 
 
 # --------------------------------------------------------------------------
-# Features
+# Features (calendar and holiday helpers live in calendar_features.py)
 # --------------------------------------------------------------------------
-def calendar_features(idx: pd.DatetimeIndex, origin: pd.Timestamp) -> pd.DataFrame:
-    out = pd.DataFrame(index=idx)
-    week = idx.isocalendar().week.to_numpy().astype(float)
-    out["week_sin"] = np.sin(2 * np.pi * week / WEEKS_PER_YEAR)
-    out["week_cos"] = np.cos(2 * np.pi * week / WEEKS_PER_YEAR)
-    out["month_sin"] = np.sin(2 * np.pi * idx.month / 12)
-    out["month_cos"] = np.cos(2 * np.pi * idx.month / 12)
-    out["time_years"] = (idx - origin).days / 365.25
-    return out
-
-
-def holiday_flags(idx: pd.DatetimeIndex) -> pd.DataFrame:
-    """1 if the Monday-Sunday week ending on that date contains the holiday."""
-    rows = []
-    for end in idx:
-        days = pd.date_range(end - pd.Timedelta(days=6), end)
-        rows.append({
-            "christmas": int(any((d.month, d.day) == (12, 25) for d in days)),
-            "new_year": int(any((d.month, d.day) == (1, 1) for d in days)),
-            # Thanksgiving: fourth Thursday of November (22nd-28th)
-            "thanksgiving": int(any(d.month == 11 and d.dayofweek == 3 and 22 <= d.day <= 28
-                                    for d in days)),
-        })
-    return pd.DataFrame(rows, index=idx)
-
-
-def sarimax_exog(idx: pd.DatetimeIndex, origin: pd.Timestamp) -> pd.DataFrame:
-    return calendar_features(idx, origin).join(holiday_flags(idx))[SARIMAX_EXOG]
+def holiday_lifts(full: pd.DataFrame) -> pd.DataFrame:
+    """Each holiday week compared with the regular (non-holiday) weeks of the
+    same month in the same season, averaged over all complete seasons."""
+    f = full.copy()
+    f["capacity"] = f["avg_capacity"] * 100
+    regular = (f[f["holiday"].isna()].groupby(["season", "month"])
+                .agg(r_gross=("real_gross", "mean"), r_price=("real_price", "mean"),
+                     r_seats=("seats_sold", "mean"), r_per_show=("seats_per_show", "mean"),
+                     r_capacity=("capacity", "mean")))
+    h = f[f["holiday"].notna()].join(regular, on=["season", "month"])
+    h["gross_lift"] = (h["real_gross"] / h["r_gross"] - 1) * 100
+    h["price_lift"] = (h["real_price"] / h["r_price"] - 1) * 100
+    h["attendance_lift"] = (h["seats_sold"] / h["r_seats"] - 1) * 100
+    h["per_show_lift"] = (h["seats_per_show"] / h["r_per_show"] - 1) * 100
+    h["capacity_pts"] = h["capacity"] - h["r_capacity"]
+    return (h.groupby("holiday")
+             .agg(weeks=("gross_lift", "size"), gross_lift=("gross_lift", "mean"),
+                  gross_lift_p25=("gross_lift", lambda x: x.quantile(0.25)),
+                  gross_lift_p75=("gross_lift", lambda x: x.quantile(0.75)),
+                  share_above=("gross_lift", lambda x: (x > 0).mean() * 100),
+                  attendance_lift=("attendance_lift", "mean"), price_lift=("price_lift", "mean"),
+                  per_show_lift=("per_show_lift", "mean"), capacity_pts=("capacity_pts", "mean"),
+                  capacity=("capacity", "mean"), gross_idx=("gross_idx", "mean"))
+             .reset_index())
 
 
 def make_forecast_features(m: pd.DataFrame) -> pd.DataFrame:
@@ -244,6 +247,7 @@ def main(allow_mismatch: bool) -> int:
 
     # ---- descriptive table ----
     seasonal = seasonal_market(grosses, cpi)
+    seasonal["holiday"] = holiday_labels(pd.DatetimeIndex(seasonal["week_ending"])).to_numpy()
     full = seasonal[seasonal["complete"]]
     by_season = full.groupby("season")["real_gross"].mean() / 1e6
     monthly = full.groupby("month")[["gross_idx", "seats_idx", "price_idx", "shows_idx",
@@ -262,6 +266,12 @@ def main(allow_mismatch: bool) -> int:
           f"Sep per show {monthly.loc[9, 'per_show_idx']:+.1f}%, Sep capacity {cap.loc[9]:.1f}% "
           f"vs {full['avg_capacity'].mean() * 100:.1f}% overall")
 
+    lifts = holiday_lifts(full)
+    regular_monthly = full[full["holiday"].isna()].groupby("month")["gross_idx"].mean() - 100
+    print("Holiday weeks vs regular weeks of the same month and season:")
+    print(lifts[["holiday", "weeks", "gross_lift", "price_lift", "capacity_pts"]].round(1).to_string(index=False))
+    print("  info  regular-week months: " + ", ".join(f"{m}: {v:+.1f}%" for m, v in regular_monthly.round(1).items()))
+
     # ---- forecasting table ----
     fm = forecast_market(grosses)
     feats = make_forecast_features(fm)
@@ -275,11 +285,12 @@ def main(allow_mismatch: bool) -> int:
     assert is_hold.sum() == 204
 
     log_y = np.log(fm["gross"])
-    exog = sarimax_exog(fm.index, origin)
+    grid_holiday = holiday_labels(fm.index)
+    exogs = {name: sarimax_exog(fm.index, origin, cols) for name, cols in SARIMAX_VARIANTS.items()}
 
     # ---- expanding-window validation: 2013, 2014, 2015 ----
     print("Validation (expanding window) ...")
-    val_rows, sarimax_val_errors = [], []
+    val_rows, val_err_rows = [], []
     for year in VALIDATION_YEARS:
         cut = f"{year}-01-01"
         tr = feats.index < cut
@@ -291,42 +302,58 @@ def main(allow_mismatch: bool) -> int:
             preds[f"Random forest (max_depth={depth}, min_samples_leaf={leaf})"] = (
                 forest_model(depth, leaf).fit(X[tr], y[tr]).predict(X.loc[vi]))
         s_tr = fm.index < cut
-        s_res = fit_sarimax(log_y[s_tr], exog[s_tr])
         through = fm.index < f"{year + 1}-01-01"
-        s_pred = sarimax_one_step(s_res, log_y[through], exog[through])
         s_weeks = fm.index[(fm.index.year == year) & fm["gross"].notna().to_numpy()]
-        sarimax_val_errors.append(fm.loc[s_weeks, "gross"] - s_pred[s_weeks])
-        preds["SARIMAX"] = s_pred[vi]
+        for name, ex in exogs.items():
+            s_res = fit_sarimax(log_y[s_tr], ex[s_tr])
+            s_pred = sarimax_one_step(s_res, log_y[through], ex[through])
+            err = fm.loc[s_weeks, "gross"] - s_pred[s_weeks]
+            val_err_rows.append(pd.DataFrame({"week_ending": s_weeks, "model": name, "error": err.to_numpy(),
+                                              "holiday": grid_holiday[s_weeks].to_numpy()}))
+            preds[name] = s_pred[vi]
         for name, p in preds.items():
             val_rows.append({"year": year, "model": name, **metrics(y[vi], p)})
     val = pd.DataFrame(val_rows)
+    val_errors = pd.concat(val_err_rows, ignore_index=True)
     val_summary = val.groupby("model")[["MAE", "RMSE", "R2"]].mean().sort_values("MAE")
     print((val_summary[["MAE", "RMSE"]] / 1e6).round(3).to_string())
     rf_val = val_summary[val_summary.index.str.startswith("Random forest")]
     print(f"  RF picked by validation MAE: {rf_val['MAE'].idxmin()}  |  by RMSE: {rf_val['RMSE'].idxmin()}")
 
-    # Planning band = 90th percentile of absolute SARIMAX validation errors
-    val_err = pd.concat(sarimax_val_errors)
-    band = float(np.quantile(val_err.abs(), 0.90))
+    # Planning bands = 90th percentile of absolute one-week-ahead validation errors:
+    # one band for all weeks (as on the slides), plus separate regular / holiday bands.
+    def band_of(e: pd.Series) -> float:
+        return float(np.quantile(e.abs(), 0.90))
+    bands = {}
+    for name in SARIMAX_VARIANTS:
+        ve = val_errors[val_errors["model"] == name]
+        is_h = ve["holiday"].notna()
+        bands[name] = {"all": band_of(ve["error"]), "regular": band_of(ve.loc[~is_h, "error"]),
+                       "holiday": band_of(ve.loc[is_h, "error"])}
+    band = bands["SARIMAX"]["all"]
 
     # ---- final holdout ----
     print("Holdout ...")
     lr = linear_model().fit(X[pre_hold], y[pre_hold])
     rf = forest_model(12, 2).fit(X[pre_hold], y[pre_hold])
     s_tr = fm.index < HOLDOUT_START
-    s_res = fit_sarimax(log_y[s_tr], exog[s_tr])
-    s_pred = sarimax_one_step(s_res, log_y, exog)
+    s_fits, s_preds = {}, {}
+    for name, ex in exogs.items():
+        s_fits[name] = fit_sarimax(log_y[s_tr], ex[s_tr])
+        s_preds[name] = sarimax_one_step(s_fits[name], log_y, ex)
 
     test = pd.DataFrame({
         "week_ending": hold_idx,
         "actual": y[hold_idx].to_numpy(),
-        "SARIMAX": s_pred[hold_idx].to_numpy(),
+        "SARIMAX": s_preds["SARIMAX"][hold_idx].to_numpy(),
+        "SARIMAX + all holidays": s_preds["SARIMAX + all holidays"][hold_idx].to_numpy(),
         "Linear regression": lr.predict(X.loc[hold_idx]),
         "Random forest": rf.predict(X.loc[hold_idx]),
         "Same as last week": X.loc[hold_idx, "gross_lag_1"].to_numpy(),
         "Same week last year": X.loc[hold_idx, "gross_lag_52"].to_numpy(),
+        "holiday": grid_holiday[hold_idx].to_numpy(),
     })
-    model_cols = list(EXPECTED)
+    model_cols = list(EXPECTED) + ["SARIMAX + all holidays"]
     rows = []
     for name in model_cols:
         mm = metrics(test["actual"], test[name])
@@ -336,6 +363,10 @@ def main(allow_mismatch: bool) -> int:
     met["MAE_vs_last_week_pct"] = (ref - met["MAE"]) / ref * 100
     print("Holdout checks:")
     for _, r in met.iterrows():
+        if r["model"] not in EXPECTED:
+            print(f"  new   {r['model']}: MAE ${r['MAE'] / 1e6:.2f}M, RMSE ${r['RMSE'] / 1e6:.2f}M, "
+                  f"R2 {r['R2']:.2f}, {r['MAE_vs_last_week_pct']:+.1f}% vs last week")
+            continue
         e_mae, e_rmse, e_r2 = EXPECTED[r["model"]]
         check(f"{r['model']} MAE ($M)", r["MAE"] / 1e6, e_mae)
         check(f"{r['model']} RMSE ($M)", r["RMSE"] / 1e6, e_rmse)
@@ -344,17 +375,46 @@ def main(allow_mismatch: bool) -> int:
         got = met.loc[met["model"] == name, "MAE_vs_last_week_pct"].item()
         check(f"{name} MAE vs last week (%)", got, pct, 1)
 
+    is_h = test["holiday"].notna()
     coverage = float((np.abs(test["actual"] - test["SARIMAX"]) <= band).mean() * 100)
     check("Planning band half-width ($M)", band / 1e6, EXPECTED_BAND)
     check("Band coverage on holdout (%)", coverage, EXPECTED_COVERAGE, 1)
+    band_rows = []
+    for name in SARIMAX_VARIANTS:
+        abs_err = np.abs(test["actual"] - test[name])
+        b = bands[name]
+        band_rows.append({
+            "model": name,
+            "band_all": b["all"], "band_regular": b["regular"], "band_holiday": b["holiday"],
+            "coverage_single_regular": float((abs_err[~is_h] <= b["all"]).mean() * 100),
+            "coverage_single_holiday": float((abs_err[is_h] <= b["all"]).mean() * 100),
+            "coverage_regular": float((abs_err[~is_h] <= b["regular"]).mean() * 100),
+            "coverage_holiday": float((abs_err[is_h] <= b["holiday"]).mean() * 100),
+            "mae_regular": float(abs_err[~is_h].mean()), "mae_holiday": float(abs_err[is_h].mean()),
+        })
+    band_table = pd.DataFrame(band_rows)
+    print("Planning bands by week type ($M; coverage on the 204 test weeks):")
+    print(band_table.assign(**{c: band_table[c] / 1e6 for c in band_table if c.startswith(("band", "mae"))})
+          .round(2).to_string(index=False))
 
     test["month"] = test["week_ending"].dt.month
-    err = test["actual"] - test["SARIMAX"]
-    by_month = pd.DataFrame({"mean_abs_error": err.abs().groupby(test["month"]).mean(),
-                             "mean_error": err.groupby(test["month"]).mean()})
-    print(f"  info  SARIMAX worst month by MAE: {by_month['mean_abs_error'].idxmax()} "
-          f"(${by_month['mean_abs_error'].max() / 1e6:.2f}M); December mean error "
-          f"${by_month.loc[12, 'mean_error'] / 1e6:+.2f}M (positive = underpredicted)")
+    month_rows, hol_rows = [], []
+    for name in SARIMAX_VARIANTS:
+        err = test["actual"] - test[name]
+        for scope, mask in [("all", pd.Series(True, index=test.index)), ("regular", ~is_h)]:
+            g = err[mask].groupby(test.loc[mask, "month"])
+            for month, e in g:
+                month_rows.append({"model": name, "scope": scope, "month": month, "weeks": len(e),
+                                   "mean_abs_error": e.abs().mean(), "mean_error": e.mean()})
+        for hol, e in err.groupby(test["holiday"].fillna("Regular week")):
+            hol_rows.append({"model": name, "holiday": hol, "weeks": len(e),
+                             "mean_abs_error": e.abs().mean(), "mean_error": e.mean()})
+    by_month = pd.DataFrame(month_rows)
+    by_holiday = pd.DataFrame(hol_rows)
+    bm = by_month[(by_month["model"] == "SARIMAX") & (by_month["scope"] == "all")].set_index("month")
+    print(f"  info  SARIMAX worst month by MAE: {bm['mean_abs_error'].idxmax()} "
+          f"(${bm['mean_abs_error'].max() / 1e6:.2f}M); December mean error "
+          f"${bm.loc[12, 'mean_error'] / 1e6:+.2f}M (positive = underpredicted)")
 
     # ---- final models on all data through 2020-03-01 ----
     print("Fitting final models on all data through 2020-03-01 ...")
@@ -364,28 +424,39 @@ def main(allow_mismatch: bool) -> int:
     # Kalman filter through every week up to 2020-03-01, so the saved model's
     # state reflects all known history. low_memory keeps the file small
     # (~3 MB instead of ~300 MB) and still supports forecasting.
-    s_final = SARIMAX(log_y, exog=exog, order=SARIMAX_ORDER, seasonal_order=SARIMAX_SEASONAL,
-                      enforce_stationarity=False, enforce_invertibility=False
-                      ).filter(s_res.params, low_memory=True)
     future_idx = pd.date_range(pd.Timestamp(HOLDOUT_END) + pd.Timedelta(days=7), periods=12, freq="7D")
-    demo = float(np.exp(s_final.forecast(1, exog=sarimax_exog(future_idx[:1], origin)).iloc[0]))
+    s_finals, demos = {}, {}
+    for name, cols in SARIMAX_VARIANTS.items():
+        s_finals[name] = SARIMAX(log_y, exog=exogs[name], order=SARIMAX_ORDER, seasonal_order=SARIMAX_SEASONAL,
+                                 enforce_stationarity=False, enforce_invertibility=False
+                                 ).filter(s_fits[name].params, low_memory=True)
+        demos[name] = float(np.exp(s_finals[name].forecast(
+            1, exog=sarimax_exog(future_idx[:1], origin, cols)).iloc[0]))
+    demo = demos["SARIMAX"]
     check("SARIMAX forecast for 2020-03-08 ($M)", demo / 1e6, EXPECTED_DEMO)
+    print(f"  new   SARIMAX + all holidays forecast for 2020-03-08: ${demos['SARIMAX + all holidays'] / 1e6:.2f}M")
 
     # ---- save ----
     joblib.dump(lr_final, MODELS / "linear_regression.joblib", compress=3)
     joblib.dump(rf_final, MODELS / "random_forest.joblib", compress=3)
-    s_final.save(MODELS / "sarimax.pkl")
+    for name, res in s_finals.items():
+        res.save(MODELS / SARIMAX_FILES[name])
 
     weekly = seasonal.merge(
         fm.reset_index().rename(columns={"gross": "gross_grid", "shows": "shows_all",
                                          "performances": "performances_all",
                                          "seats_sold": "seats_sold_all"}),
         on="week_ending", how="right")
+    weekly["holiday"] = holiday_labels(pd.DatetimeIndex(weekly["week_ending"])).to_numpy()
     weekly.to_csv(DATA / "weekly_market.csv", index=False)
     test.drop(columns="month").to_csv(DATA / "test_predictions.csv", index=False)
     met.to_csv(DATA / "metrics.csv", index=False)
     val.to_csv(DATA / "validation_metrics.csv", index=False)
-    by_month.reset_index().to_csv(DATA / "sarimax_error_by_month.csv", index=False)
+    val_errors.to_csv(DATA / "sarimax_validation_errors.csv", index=False)
+    by_month.to_csv(DATA / "sarimax_error_by_month.csv", index=False)
+    by_holiday.to_csv(DATA / "sarimax_error_by_holiday.csv", index=False)
+    band_table.to_csv(DATA / "planning_bands.csv", index=False)
+    lifts.to_csv(DATA / "holiday_lifts.csv", index=False)
 
     hyper = {
         "SARIMAX (selected)": {
@@ -393,6 +464,12 @@ def main(allow_mismatch: bool) -> int:
             "target": "log weekly gross", "exog": SARIMAX_EXOG,
             "enforce_stationarity": False, "enforce_invertibility": False,
             "fit": "parameters estimated on data before 2016-04-03; state updated through 2020-03-01",
+        },
+        "SARIMAX + all holidays": {
+            "order": list(SARIMAX_ORDER), "seasonal_order": list(SARIMAX_SEASONAL),
+            "target": "log weekly gross", "exog": SARIMAX_VARIANTS["SARIMAX + all holidays"],
+            "enforce_stationarity": False, "enforce_invertibility": False,
+            "fit": "same as SARIMAX, with five more holiday-week flags",
         },
         "Linear regression": {"pipeline": "StandardScaler + ordinary least squares", "tuning": "none"},
         "Random forest": {"n_estimators": 200, "max_depth": 12, "min_samples_leaf": 2,
@@ -412,9 +489,13 @@ def main(allow_mismatch: bool) -> int:
         "band_halfwidth": band,
         "band_coverage_pct": coverage,
         "band_rule": "90th percentile of absolute SARIMAX errors, validation years 2013-2015",
+        "bands": bands,
         "demo_forecast_2020_03_08": demo,
+        "demo_forecasts": demos,
         "features": FEATURES,
         "sarimax_exog": SARIMAX_EXOG,
+        "sarimax_variants": SARIMAX_VARIANTS,
+        "sarimax_files": SARIMAX_FILES,
     }, indent=2))
 
     for p in sorted(MODELS.iterdir()) + sorted(DATA.iterdir()):
@@ -428,7 +509,6 @@ def main(allow_mismatch: bool) -> int:
     else:
         print("\nAll checks match the handoff.")
     return 0
-
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()

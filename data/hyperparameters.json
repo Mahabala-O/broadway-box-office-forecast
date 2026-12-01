@@ -25,6 +25,37 @@
     "enforce_invertibility": false,
     "fit": "parameters estimated on data before 2016-04-03; state updated through 2020-03-01"
   },
+  "SARIMAX + all holidays": {
+    "order": [
+      1,
+      1,
+      1
+    ],
+    "seasonal_order": [
+      1,
+      0,
+      0,
+      52
+    ],
+    "target": "log weekly gross",
+    "exog": [
+      "week_sin",
+      "week_cos",
+      "month_sin",
+      "month_cos",
+      "christmas",
+      "new_year",
+      "thanksgiving",
+      "presidents_day",
+      "easter_break",
+      "memorial_day",
+      "july_4",
+      "labor_day"
+    ],
+    "enforce_stationarity": false,
+    "enforce_invertibility": false,
+    "fit": "same as SARIMAX, with five more holiday-week flags"
+  },
   "Linear regression": {
     "pipeline": "StandardScaler + ordinary least squares",
     "tuning": "none"
