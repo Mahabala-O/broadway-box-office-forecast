@@ -27,7 +27,7 @@ requirements.txt       Pinned versions (the pickled models depend on them)
 .streamlit/config.toml Theme
 models/                sarimax.pkl, linear_regression.joblib, random_forest.joblib
 data/                  Processed CSV/JSON files the app reads, plus data/raw/ (source CSVs)
-notebook/              Team notebook (Broadway_Seasonality.1.ipynb)
+Broadway_Seasonality.ipynb  Team notebook: data prep, seasonal analysis, first ML models
 .github/workflows/     keep-awake.yml: visits the live app every 6 hours so it doesn't sleep
 ```
 
