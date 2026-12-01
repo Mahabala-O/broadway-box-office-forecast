@@ -7,12 +7,12 @@ Team 7, BANA 212 (Data and Programming for Analytics): Brandt Tabula, Celine Sun
 
 ## What's in the app
 
-A planning guide for producers, styled after the team's slide deck.
+A planning tool for producers, styled after the team's slide deck. The tool comes first:
 
-1. **Executive summary:** the data, why it matters, and what we found, in plain language, plus six producer takeaways (when to price up, where discounts pay off, how much budget buffer to keep).
-2. **Descriptive analytics:** holiday weeks as their own category (each measured against regular weeks of its month), a toggle that separates them from the monthly averages, a season planner that looks up any week of the season and suggests producer moves, then growth by season, the monthly and weekly pattern, attendance vs. price, the holiday peak, where seats go unsold, and week-to-week spread.
-3. **Model performance:** SARIMAX (as in the slides), SARIMAX + all holidays, linear regression, random forest and two baselines, scored on a 204-week holdout (2016-04-03 to 2020-03-01), with predicted vs. actual, accuracy on holiday vs. regular weeks, error by month and the best hyperparameters.
-4. **Interactive prediction:** pick a model and see a live forecast. Either SARIMAX model forecasts 1–12 weeks past March 1, 2020, with a planning band that widens for holiday weeks. Linear regression and random forest let you set the week of the year, last week's revenue and the number of shows running.
+1. **Plan ahead (interactive prediction):** pick a model and a week to see Broadway's forecast revenue for the 12 weeks after March 1, 2020, with a planning band that widens for holiday weeks and a translation to your own show. Linear regression and random forest offer a what-if view (date, last week's revenue, shows running). A season planner takes any date, a shortcut (Thanksgiving, Presidents' Day, Easter…) or a click on the chart, and says what that week usually brings and what to do.
+2. **Executive summary:** the data, why it matters and what we found, plus a month-by-month action calendar.
+3. **Descriptive analytics:** growth by season, monthly and weekly patterns (holiday weeks can be separated out), each holiday measured against its own month, attendance vs. price, the holiday peak, where seats go unsold, and week-to-week spread.
+4. **Model performance:** SARIMAX (as in the slides), SARIMAX + all holidays, linear regression, random forest and two baselines on a 204-week holdout (2016-04-03 to 2020-03-01), with predicted vs. actual, accuracy on holiday vs. regular weeks, error by month and the best hyperparameters.
 
 Headline result: SARIMAX misses an average week by about $1.9M, 32% better than assuming next week matches this week. Adding the other holiday weeks as inputs cuts that to $1.7M (38% better).
 

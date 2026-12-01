@@ -146,33 +146,41 @@ def band_for(model: str, holiday) -> float:
     return BANDS[model]["holiday" if isinstance(holiday, str) else "regular"]
 
 
-def moves_for_week(w: int, r: pd.Series) -> list[str]:
+def moves_for_week(w: int, r: pd.Series, holiday: str | None = None, year: int | None = None) -> list[str]:
     """Plain-language planning notes for one week of the season, from the averages."""
     out = []
-    if w in WEEK_HOL.index and WEEK_HOL.loc[w, "share"] >= 40:
+    if holiday:
+        lift = lifts.loc[holiday, "gross_lift"]
+        verb = "Price at the top of your range" if lift > 0 else "Plan a promotion"
+        out.append(f"<b>{holiday} week{f' in {year}' if year else ''}.</b> This holiday grosses {pct(lift)} vs. a "
+                   f"regular week of the same month, with tickets {pct(lifts.loc[holiday, 'price_lift'], 1)}. {verb}.")
+    elif w in WEEK_HOL.index and WEEK_HOL.loc[w, "share"] >= 40:
         h = WEEK_HOL.loc[w, "holiday"]
-        lift = lifts.loc[h, "gross_lift"]
-        out.append(f"Usually {h} week ({WEEK_HOL.loc[w, 'share']:.0f}% of seasons). That holiday week grosses "
-                   f"{pct(lift)} vs. a regular week of the same month, so check the actual calendar for your year.")
-    if r["gross"] >= 15:
-        out.append(f"Peak demand: Broadway grosses {pct(r['gross'])} vs. an average week and tickets already "
-                   f"sell {pct(r['price'])} higher. Price at the top of your range and hold back discounts.")
+        out.append(f"In {WEEK_HOL.loc[w, 'share']:.0f}% of seasons this is {h} week, but not in the year you picked, "
+                   "so expect a regular week.")
+    if r["gross"] >= 15 and not (holiday and lifts.loc[holiday, "gross_lift"] < 0):
+        out.append(f"Peak demand: Broadway grosses {pct(r['gross'])} vs. an average week and tickets sell "
+                   f"{pct(r['price'])} higher. Hold back discounts.")
     if r["capacity"] >= 83 and r["price"] < 3 and r["gross"] < 15:
-        out.append(f"Houses run {r['capacity']:.0f}% full, among the fullest of the year, but prices are nearly "
-                   f"flat ({pct(r['price'], 1)}). There is room to test higher prices.")
+        out.append(f"Houses run {r['capacity']:.0f}% full but prices are nearly flat ({pct(r['price'], 1)}): "
+                   "room to test higher prices.")
     if r["capacity"] < 77:
-        out.append(f"Theaters run only {r['capacity']:.0f}% full (average {OVERALL_CAP:.0f}%). This is where "
-                   "discounts and marketing have the most empty seats to fill.")
+        out.append(f"Theaters run only {r['capacity']:.0f}% full (average {OVERALL_CAP:.0f}%): discounts and "
+                   "marketing have the most empty seats to fill.")
     if r["shows"] <= -10 and r["per_show"] >= -1:
-        out.append(f"The market is down mainly because {abs(r['shows']):.0f}% fewer shows are running. Shows that "
-                   f"stay open draw about their usual crowd ({pct(r['per_show'], 1)} per show).")
+        out.append(f"The market is down because {abs(r['shows']):.0f}% fewer shows are running; open shows draw "
+                   f"about their usual crowd ({pct(r['per_show'], 1)} per show).")
     if r["shows"] >= 15:
-        out.append(f"Crowded field: {pct(r['shows'])} more shows than average compete for the audience, so each "
-                   f"show draws {pct(r['per_show'], 1)} vs. usual.")
+        out.append(f"Crowded field: {pct(r['shows'])} more shows than average, so each draws "
+                   f"{pct(r['per_show'], 1)} vs. usual. Budget marketing to stand out.")
     if r["gross"] <= -15 and not any("Theaters run only" in o for o in out):
-        out.append("A slow week for the whole market. Plan cash flow for lower grosses.")
+        out.append("A slow week for the whole market: plan cash flow for lower grosses.")
+    if 5 <= r["gross"] < 15 and len(out) < 2:
+        out.append(f"Above-average demand ({pct(r['gross'])}): keep full prices and limit discounts.")
+    if -15 < r["gross"] <= -5 and len(out) < 2:
+        out.append(f"Below-average demand ({pct(r['gross'])}): targeted promotions or group sales can help fill seats.")
     if not out:
-        out.append("A fairly typical week: standard pricing, no special action needed.")
+        out.append(f"A typical week ({pct(r['gross'])}): standard pricing.")
     return out[:3]
 
 
@@ -182,6 +190,67 @@ def season_week_of(date: pd.Timestamp) -> int:
         return int(ISO_TO_SEASON_WEEK.loc[iso])
     nearest = ISO_TO_SEASON_WEEK.index[np.argmin(np.abs(ISO_TO_SEASON_WEEK.index - iso))]
     return int(ISO_TO_SEASON_WEEK.loc[nearest])
+
+
+TODAY = pd.Timestamp.today().normalize()
+
+
+def week_ending(d) -> pd.Timestamp:
+    """Sunday that ends the Monday-Sunday reporting week containing d."""
+    d = pd.Timestamp(d).normalize()
+    return d + pd.Timedelta(days=6 - d.dayofweek)
+
+
+def holiday_of(sunday: pd.Timestamp):
+    lbl = holiday_labels(pd.DatetimeIndex([sunday])).iloc[0]
+    return lbl if isinstance(lbl, str) else None
+
+
+def next_holiday_date(name: str, start: pd.Timestamp = TODAY) -> pd.Timestamp:
+    """First week-ending date on or after `start` that is tagged with this holiday."""
+    sundays = pd.date_range(week_ending(start), periods=60, freq="7D")
+    lbl = holiday_labels(sundays)
+    return sundays[lbl == name][0]
+
+
+def next_date_for_season_week(w: int, start: pd.Timestamp = TODAY) -> pd.Timestamp:
+    for d in pd.date_range(week_ending(start), periods=60, freq="7D"):
+        if season_week_of(d) == w:
+            return d
+    return week_ending(start)
+
+
+PRESETS = {
+    "Thanksgiving": lambda: next_holiday_date("Thanksgiving"),
+    "Christmas": lambda: next_holiday_date("Christmas"),
+    "New Year's": lambda: next_holiday_date(NY),
+    "Early February": lambda: week_ending(pd.Timestamp(TODAY.year + (TODAY.month > 2 or (TODAY.month == 2 and TODAY.day > 5)), 2, 3)),
+    "Presidents' Day": lambda: next_holiday_date(PD) + pd.Timedelta(weeks=1),
+    "Easter": lambda: next_holiday_date("Easter & spring break"),
+    "Memorial Day": lambda: next_holiday_date("Memorial Day"),
+    "July 4": lambda: next_holiday_date("July 4"),
+    "Labor Day": lambda: next_holiday_date("Labor Day"),
+    "Mid-September": lambda: week_ending(pd.Timestamp(TODAY.year + (TODAY.month > 9 or (TODAY.month == 9 and TODAY.day > 12)), 9, 12)),
+}
+
+
+def selected_point(key: str, curve: int | None = None):
+    """The point a user clicked on a Plotly chart (stored by Streamlit under `key`), or None."""
+    ev = st.session_state.get(key)
+    try:
+        pts = ev["selection"]["points"]
+    except (TypeError, KeyError):
+        return None
+    pts = [p for p in pts if curve is None or p.get("curve_number") == curve]
+    return pts[0] if pts else None
+
+
+def clickable(fig: go.Figure) -> go.Figure:
+    """Keep every mark at full strength after a click; our own highlight shows the selection."""
+    fig.update_traces(selected=dict(marker=dict(opacity=1)), unselected=dict(marker=dict(opacity=1)),
+                      selector=lambda t: t.type in ("bar", "scatter"))
+    fig.update_layout(clickmode="event+select", dragmode=False)
+    return fig
 
 
 def model_label(name: str) -> str:
@@ -212,8 +281,8 @@ ui.html(f"""
 </div>
 """)
 
-tab1, tab2, tab3, tab4 = st.tabs(["01 · Executive summary", "02 · Descriptive analytics",
-                                  "03 · Model performance", "04 · Interactive prediction"])
+tab_plan, tab_sum, tab_desc, tab_model = st.tabs(["01 · Plan ahead", "02 · Executive summary",
+                                                 "03 · Descriptive analytics", "04 · Model performance"])
 
 peak = wk.loc[31]
 feb = wk.loc[34:37]
@@ -224,109 +293,117 @@ best_b = BANDS[BEST]
 bh = by_holiday.set_index(["model", "holiday"])
 
 # ==========================================================================
-# 01 Executive summary
+# Executive summary
 # ==========================================================================
-with tab1:
-    ui.section_head("Executive summary", "The calendar is the one thing you can plan around",
-                    "Producers set prices, budgets and closing dates before they know what will sell. "
-                    "Thirty-five years of box office data show when the audience comes, what they pay, "
-                    "and how far ahead revenue can be predicted.", first=True)
+with tab_sum:
+    ui.section_head("Executive summary", "The calendar is the one thing you can plan around", first=True)
 
     ui.cards([
         {"tag": "The data and what we predict",
-         "body": "We used Playbill's weekly box office reports for every Broadway show from 1985 to March 2020: "
-                 "47,524 weekly records across 1,122 shows. We combined them into one weekly total for the whole "
-                 "Broadway market and forecast <b>next week's total revenue</b>."},
+         "body": "Playbill's weekly box office reports for every Broadway show from June 1985 to March 2020: 47,524 "
+                 "reports across 1,122 shows, combined into one weekly total for the whole market. We forecast "
+                 "<b>next week's total revenue</b>."},
         {"tag": "Why it matters",
-         "body": "Producers set ticket prices, budgets and closing dates before they know how many tickets will "
-                 "sell. Broadway follows a strong yearly rhythm, so a reliable forecast helps them plan for strong "
-                 "and weak weeks instead of reacting after the fact."},
+         "body": "Producers set ticket prices, budgets and closing dates before they know what will sell. Broadway "
+                 "follows a strong yearly rhythm, so a reliable forecast lets them plan for strong and weak weeks "
+                 "instead of reacting after the fact."},
         {"tag": "How we did it and what we found",
-         "body": "We studied how revenue, attendance and prices move through the year, treating holiday weeks as "
-                 "their own category, then compared forecasting methods on four years of data the models never "
-                 "saw. Revenue peaks the week between Christmas and New Year's, at "
-                 f"<span class='hl'>{peak['gross']:.0f}%</span> above an average week, and is lowest in September "
-                 "and February. SARIMAX, a time-series model built for trends and yearly cycles, forecast best, "
-                 f"missing an average week by about <span class='hl'>{money(m.loc[SLIDE_MODEL, 'MAE'], 1)}</span>, "
-                 f"{m.loc[SLIDE_MODEL, 'MAE_vs_last_week_pct']:.0f}% better than assuming next week matches this "
-                 "week. Telling it about every holiday week, not just Thanksgiving, Christmas and New Year's, cut "
-                 f"the miss to <span class='hl'>{money(m.loc[HOL_MODEL, 'MAE'], 1)}</span>. Holidays are still the "
-                 "hardest weeks to call, so budgets need a wider buffer for them."},
+         "body": f"Revenue peaks between Christmas and New Year's (<span class='hl'>{pct(peak['gross'])}</span>) and "
+                 "bottoms out in September and February; holidays act like a season of their own. We tested six "
+                 "forecasting methods on four years the models never saw. The best, SARIMAX with every holiday as an "
+                 f"input, misses a typical week by <span class='hl'>{money(m.loc[HOL_MODEL, 'MAE'], 1)}</span>, "
+                 f"{m.loc[HOL_MODEL, 'MAE_vs_last_week_pct']:.0f}% better than assuming next week matches this week."},
     ], cols="g3")
 
-    ui.section_head("By the numbers", "Four numbers to plan a season around", small=True)
     ui.stats([
-        (pct(L.loc["New Year's", "gross_lift"]), "New Year's week gross vs. a regular January week"),
-        (f"{feb['capacity'].min():.0f}%", "full: theaters in early February, the emptiest houses of the year"),
-        (money(m.loc[BEST, "MAE"], 1), f"average weekly miss of our best forecast ({BEST})"),
-        (f"±{money(best_b['regular'], 1)} / ±{money(best_b['holiday'], 1)}",
-         "weekly budget buffer for regular weeks / holiday weeks"),
+        (pct(peak["gross"]), "Christmas-to-New Year's week vs. an average week"),
+        (f"{feb['capacity'].min():.0f}%", "full: theaters in early February, the emptiest of the year"),
+        (money(m.loc[BEST, "MAE"], 1), "average weekly miss of our best forecast"),
+        (f"±{money(best_b['regular'], 1)}", f"weekly budget buffer (±{money(best_b['holiday'], 1)} in holiday weeks)"),
     ])
 
-    ui.section_head("Takeaways", "What this means for producers",
-                    "Each move below comes straight from the Broadway-wide weekly data in this app, with holiday "
-                    "weeks measured against regular weeks of the same month. Individual shows vary, so treat these "
-                    "as the market backdrop for your own numbers.")
-    jan_reg = monthly_reg.loc[1, "gross"]
-    feb_reg = monthly_reg.loc[2, "gross"]
-    long_wk = L.loc[["Memorial Day", "July 4", "Labor Day"]]
-    ui.cards([
-        {"tag": "Thanksgiving to New Year's", "title": "Price the holiday peaks",
-         "body": f"Thanksgiving week grosses <span class='hl'>{pct(L.loc['Thanksgiving', 'gross_lift'])}</span> vs. a "
-                 f"regular November week, Christmas week <span class='hl'>{pct(L.loc['Christmas', 'gross_lift'])}</span> "
-                 f"vs. regular December weeks and New Year's week <span class='hl'>{pct(L.loc[NY, 'gross_lift'])}</span> "
-                 f"vs. regular January weeks. Tickets already sell "
-                 f"{L.loc[HOLIDAY_GROUPS['Holiday peaks'], 'price_lift'].min():.0f}–"
-                 f"{L.loc[HOLIDAY_GROUPS['Holiday peaks'], 'price_lift'].max():.0f}% higher. Hold back discounts."},
-        {"tag": "Presidents' Day and Easter", "title": "Protect the school breaks",
-         "body": f"Presidents' Day weekend and the midwinter break gross <span class='hl'>"
-                 f"{pct(L.loc[PD, 'gross_lift'])}</span> vs. other February weeks "
-                 f"with houses {L.loc[PD, 'capacity_pts']:.0f} points fuller, and "
-                 f"Easter and the week after run <span class='hl'>{pct(L.loc['Easter & spring break', 'gross_lift'])}</span>. "
-                 "Keep full prices for these weeks even inside slow months."},
-        {"tag": "Late January to February", "title": "Aim discounts at the real slump",
-         "body": f"Without the holidays, a regular January week grosses <span class='hl'>{pct(jan_reg)}</span> and a "
-                 f"regular February week <span class='hl'>{pct(feb_reg)}</span> vs. an average week, and theaters "
-                 f"drop to about {feb['capacity'].min():.0f}% full. Put discounts and marketing around, not on, "
-                 "Presidents' Day."},
-        {"tag": "Memorial Day, July 4, Labor Day", "title": "Promote the long weekends",
-         "body": f"Summer holiday weeks gross <span class='hl'>{long_wk['gross_lift'].max():.0f}% to "
-                 f"{long_wk['gross_lift'].min():.0f}%</span> below regular weeks of the same month, with houses "
-                 f"{abs(long_wk['capacity_pts'].max()):.0f}–{abs(long_wk['capacity_pts'].min()):.0f} points emptier, "
-                 "as New Yorkers leave town. They're the one kind of holiday that needs a push."},
-        {"tag": "September", "title": "Don't panic-discount in September",
-         "body": f"Broadway grosses <span class='hl'>{pct(monthly_reg.loc[9, 'gross'])}</span> in a regular September "
-                 f"week, but mostly because {abs(monthly_reg.loc[9, 'shows']):.0f}% fewer shows are running after summer "
-                 f"closings. Shows that stay open draw about their usual crowd ({pct(monthly_reg.loc[9, 'per_show'], 1)} "
-                 "per show), partly because weaker shows have already closed."},
-        {"tag": "July and August", "title": "Test higher summer prices",
-         "body": f"Regular summer weeks have the fullest houses outside the holidays (<span class='hl'>"
-                 f"{summer['capacity'].min():.0f}–{summer['capacity'].max():.0f}%</span>), with fewer shows competing, "
-                 f"yet prices sit only {summer['price'].min():.0f}–{summer['price'].max():.0f}% above average. "
-                 "Demand appears to support testing higher summer prices."},
-        {"tag": "April and May", "title": "Expect a crowded spring",
-         "body": f"Regular April and May weeks draw the most people (<span class='hl'>{pct(spring.loc[4, 'att'])}</span> "
-                 f"and <span class='hl'>{pct(spring.loc[5, 'att'])}</span> attendance), but "
-                 f"{spring['shows'].min():.0f}–{spring['shows'].max():.0f}% more shows run before the Tonys, so each "
-                 f"show averages slightly fewer seats ({pct(spring['per_show'].mean(), 1)}). Budget marketing to stand out."},
-        {"tag": "Every week", "title": "Budget with two buffers",
-         "body": f"Our best forecast misses a regular week by about {money(bands_tbl.loc[BEST, 'mae_regular'], 1)} and a "
-                 f"holiday week by {money(bands_tbl.loc[BEST, 'mae_holiday'], 1)}. Plan for <span class='hl'>"
-                 f"±{money(best_b['regular'], 1)}</span> in regular weeks and <span class='hl'>"
-                 f"±{money(best_b['holiday'], 1)}</span> in holiday weeks."},
-    ], cols="g4", style="plain")
+    ui.section_head("Takeaways", "What to do, month by month", small=True)
+    mr, ma = monthly_reg, monthly_all
+    cal = [
+        ("Jan", "promo", "Promote", "Post-holiday slump",
+         f"Regular weeks {pct(mr.loc[1, 'gross'])}; New Year's week {pct(L.loc[NY, 'gross_lift'])} vs. them"),
+        ("Feb", "promo", "Promote", "Discount around Presidents' Day",
+         f"Regular weeks {pct(mr.loc[2, 'gross'])}; Presidents' Day {pct(L.loc[PD, 'gross_lift'])} vs. them"),
+        ("Mar", "hold", "Standard", "Quiet build-up",
+         f"Regular weeks {pct(mr.loc[3, 'gross'])}; Easter week {pct(L.loc['Easter & spring break', 'gross_lift'])} when early"),
+        ("Apr", "stand", "Stand out", "Busy but crowded",
+         f"Regular weeks {pct(mr.loc[4, 'gross'])}, with {pct(mr.loc[4, 'shows'])} more shows competing"),
+        ("May", "stand", "Stand out", "Most people before the Tonys",
+         f"Attendance {pct(mr.loc[5, 'att'])}; Memorial Day week {pct(L.loc['Memorial Day', 'gross_lift'])}"),
+        ("Jun", "hold", "Standard", "Steady season opener", f"Regular weeks {pct(mr.loc[6, 'gross'])}"),
+        ("Jul", "test", "Test prices", "Full houses, flat prices",
+         f"{mr.loc[7, 'capacity']:.0f}% full, price {pct(mr.loc[7, 'price'])}; July 4 week {pct(L.loc['July 4', 'gross_lift'])}"),
+        ("Aug", "test", "Test prices", "Fullest regular weeks",
+         f"{mr.loc[8, 'capacity']:.0f}% full, price {pct(mr.loc[8, 'price'])}"),
+        ("Sep", "hold", "Hold price", "Fewer shows, not emptier houses",
+         f"Market {pct(mr.loc[9, 'gross'])}, but per show {pct(mr.loc[9, 'per_show'], 1)}"),
+        ("Oct", "hold", "Standard", "Recovery", f"Regular weeks {pct(mr.loc[10, 'gross'])}"),
+        ("Nov", "up", "Price up", "Thanksgiving week",
+         f"Thanksgiving {pct(L.loc['Thanksgiving', 'gross_lift'])} vs. regular November weeks"),
+        ("Dec", "up", "Price up", "The year's peak",
+         f"Christmas week {pct(L.loc['Christmas', 'gross_lift'])}; prices {pct(L.loc['Christmas', 'price_lift'])}"),
+    ]
+    cells_html = "".join(f'<div class="m"><div class="mn">{mn}</div><div class="t">{t}</div><div class="d">{d}</div>'
+                         f'<span class="chip {c}">{chip}</span></div>' for mn, c, chip, t, d in cal)
+    ui.html(f'<div class="cal">{cells_html}</div>')
+    ui.html('<div class="legend-row">'
+            '<span><span class="chip up">Price up</span>hold back discounts</span>'
+            '<span><span class="chip promo">Promote</span>discounts and marketing pay off most</span>'
+            '<span><span class="chip test">Test prices</span>demand supports higher prices</span>'
+            '<span><span class="chip stand">Stand out</span>more shows competing</span>'
+            '<span><span class="chip hold">Standard</span>no special action</span></div>')
+    ui.html('<div class="note">Percentages compare with an average week of the season; holiday weeks are compared '
+            'with regular weeks of the same month. Broadway-wide averages over 34 seasons, so individual shows vary.</div>')
 
-    ui.html('<div class="section"></div>')
-    ui.html('<div class="banner"><b>About the data</b><br>Playbill weekly grosses compiled by Alex Cookson. '
-            'The data ends on March 1, 2020, just before COVID-19 closed Broadway; the partial 2019–20 season is '
-            'left out of the seasonal averages. Seasonal figures are Broadway-wide averages over 34 complete '
-            'seasons, adjusted for inflation to March 2020 dollars. Holiday weeks are the eight holidays listed '
-            'on the Descriptive analytics tab.</div>')
+    with st.expander("The numbers behind each move"):
+        long_wk = L.loc[["Memorial Day", "July 4", "Labor Day"]]
+        ui.cards([
+            {"title": "Price the holiday peaks",
+             "body": f"Thanksgiving week {pct(L.loc['Thanksgiving', 'gross_lift'])} vs. regular November weeks, Christmas "
+                     f"{pct(L.loc['Christmas', 'gross_lift'])} vs. regular December weeks, New Year's "
+                     f"{pct(L.loc[NY, 'gross_lift'])} vs. regular January weeks; tickets already "
+                     f"{L.loc[HOLIDAY_GROUPS['Holiday peaks'], 'price_lift'].min():.0f}–"
+                     f"{L.loc[HOLIDAY_GROUPS['Holiday peaks'], 'price_lift'].max():.0f}% higher."},
+            {"title": "Protect the school breaks",
+             "body": f"Presidents' Day weekend and break {pct(L.loc[PD, 'gross_lift'])} vs. other February weeks, houses "
+                     f"{L.loc[PD, 'capacity_pts']:.0f} points fuller; Easter and the week after "
+                     f"{pct(L.loc['Easter & spring break', 'gross_lift'])}."},
+            {"title": "Aim discounts at the real slump",
+             "body": f"Regular January weeks {pct(mr.loc[1, 'gross'])} and February weeks {pct(mr.loc[2, 'gross'])} "
+                     f"vs. an average week; theaters drop to about {feb['capacity'].min():.0f}% full."},
+            {"title": "Promote the summer long weekends",
+             "body": f"Memorial Day, July 4 and Labor Day weeks run {abs(long_wk['gross_lift'].max()):.0f}–"
+                     f"{abs(long_wk['gross_lift'].min()):.0f}% below regular weeks of their month, houses "
+                     f"{abs(long_wk['capacity_pts'].max()):.0f}–{abs(long_wk['capacity_pts'].min()):.0f} points emptier."},
+            {"title": "Don't panic-discount in September",
+             "body": f"The market is {pct(mr.loc[9, 'gross'])} because {abs(mr.loc[9, 'shows']):.0f}% fewer shows run; "
+                     f"open shows draw about their usual crowd ({pct(mr.loc[9, 'per_show'], 1)} per show), partly because "
+                     "weaker shows have closed."},
+            {"title": "Test higher summer prices",
+             "body": f"Regular July–August weeks are {summer['capacity'].min():.0f}–{summer['capacity'].max():.0f}% full "
+                     f"with prices only {summer['price'].min():.0f}–{summer['price'].max():.0f}% above average."},
+            {"title": "Expect a crowded spring",
+             "body": f"April–May attendance {pct(spring.loc[4, 'att'])} and {pct(spring.loc[5, 'att'])}, but "
+                     f"{spring['shows'].min():.0f}–{spring['shows'].max():.0f}% more shows, so each averages "
+                     f"{pct(spring['per_show'].mean(), 1)} seats."},
+            {"title": "Budget with two buffers",
+             "body": f"Best forecast misses a regular week by about {money(bands_tbl.loc[BEST, 'mae_regular'], 1)} and a "
+                     f"holiday week by {money(bands_tbl.loc[BEST, 'mae_holiday'], 1)}: plan ±{money(best_b['regular'], 1)} "
+                     f"and ±{money(best_b['holiday'], 1)}."},
+        ], cols="g4", style="plain")
+    ui.html('<div class="note" style="margin-top:1rem">Data: Playbill weekly grosses compiled by Alex Cookson, June 1985 '
+            'to March 1, 2020 (just before COVID-19 closed Broadway). Seasonal figures are inflation-adjusted to March '
+            '2020 dollars; the partial 2019–20 season is left out of the averages.</div>')
 
 # ==========================================================================
 # 02 Descriptive analytics
 # ==========================================================================
-with tab2:
+with tab_desc:
     ui.section_head("Descriptive analytics", "The Broadway year, week by week",
                     "Season weeks start after the Tony Awards in early June. 0% is an average week of the same "
                     "season, so the patterns hold even as prices and attendance grow over time.", first=True)
@@ -339,59 +416,6 @@ with tab2:
     separate = hol_mode != "Included (as in the slides)"
     mon = monthly_reg if separate else monthly_all
     scope_txt = "regular (non-holiday) weeks" if separate else "all weeks, holidays included"
-
-    # ---- Season planner ----
-    ui.section_head("Season planner", "Look up any week of the season", small=True)
-    labels = [f"Wk {i} · {wk.loc[i, 'date']}" for i in wk.index]
-    pick = st.select_slider("Week of the season (typical week-ending date)", options=labels, value=labels[30])
-    w_sel = labels.index(pick) + 1
-    r = wk.loc[w_sel]
-    z = zone(r["gross"])
-
-    def kv(label: str, value: str) -> str:
-        return (f'<div><div class="kv">{label}</div>'
-                f'<div style="font-size:1.25rem;font-weight:700;color:{INK}">{value}</div></div>')
-
-    hol_note = ""
-    if w_sel in WEEK_HOL.index and WEEK_HOL.loc[w_sel, "share"] >= 20:
-        hol_note = f" · often {WEEK_HOL.loc[w_sel, 'holiday']}"
-    c1, c2 = st.columns([1.05, 1])
-    with c1:
-        ui.html(f"""
-        <div class="card" style="height:100%">
-          <div class="tag">Week {w_sel} · around {r['date']} · {z}{hol_note}</div>
-          <div class="big {'red' if z in ('Peak', 'Strong') else ''}">{pct(r['gross'])}</div>
-          <p style="margin-bottom:14px">Broadway gross vs. an average week of the season</p>
-          <div class="kvgrid">
-            {kv('Attendance', pct(r['att'], 1))}{kv('Avg ticket price', pct(r['price'], 1))}
-            {kv('Shows running', pct(r['shows'], 1))}{kv('Seats per show', pct(r['per_show'], 1))}
-            {kv('Houses full', f"{r['capacity']:.0f}%")}{kv('Typical shows open', f"{r['n_shows']:.0f}")}
-          </div>
-        </div>""")
-    with c2:
-        moves = "".join(f"<li style='margin-bottom:8px'>{t}</li>" for t in moves_for_week(w_sel, r))
-        ui.html(f"""<div class="move" style="height:100%;margin:0"><div class="tag">Producer moves for this week</div>
-                   <ul style="margin:8px 0 0 0;padding-left:1.1rem;line-height:1.5;color:{INK}">{moves}</ul></div>""")
-
-    zones = wk["gross"].map(zone)
-    colors = [RED if g >= 15 else INK if g <= -15 else TAUPE for g in wk["gross"]]
-    fig = go.Figure(go.Bar(
-        x=wk.index, y=wk["gross"],
-        marker=dict(color=colors, cornerradius=3,
-                    line=dict(color=[RED if i == w_sel else "rgba(0,0,0,0)" for i in wk.index], width=2.5)),
-        customdata=np.c_[wk["date"], zones],
-        hovertemplate="Week %{x} (~%{customdata[0]}): %{y:+.1f}%<br>%{customdata[1]}<extra></extra>"))
-    fig.add_hline(y=0, line_color=INK, line_width=1)
-    fig.add_annotation(x=w_sel, y=max(r["gross"], 0), text=f"Week {w_sel}", showarrow=True, arrowhead=0,
-                       ay=-26, ax=0, font=dict(family=ui.MONO, color=RED, size=12), arrowcolor=RED)
-    ticks = [1, 14, 27, 40, 52]
-    fig.update_xaxes(tickmode="array", tickvals=ticks, ticktext=[wk.loc[t, "date"] for t in ticks])
-    ui.style(fig, height=300, legend=False, ypct=True)
-    ui.plot(fig)
-    ui.caption("Each bar is one week of the season: red bars are peak weeks (15% or more above average) and black "
-               "bars are slumps (15% or more below). Pick a week with the slider to see whether a dip comes from "
-               "fewer people, lower prices or fewer shows running, and whether a holiday usually falls in it, "
-               "because each calls for a different response.")
 
     # ---- Holidays ----
     ui.section_head("Holidays · their own category", "Each holiday, measured against its own month",
@@ -669,7 +693,7 @@ with tab2:
 # ==========================================================================
 # 03 Model performance
 # ==========================================================================
-with tab3:
+with tab_model:
     ui.section_head("Model performance", "How much to trust the forecast",
                     "Every forecast is one week ahead and uses only what was known before that week.", first=True)
     ui.html(f"""
@@ -876,104 +900,129 @@ with tab3:
     ui.source("Forecast results from our notebook · test weeks Apr 2016 to Mar 2020")
 
 # ==========================================================================
-# 04 Interactive prediction
+# Plan ahead (interactive prediction)
 # ==========================================================================
-with tab4:
-    ui.section_head("Interactive prediction", "Plan the weeks ahead", first=True)
-    ui.html('<div class="banner"><b>Historical demo</b><br>The data ends on March 1, 2020, so these are forecasts '
-            'for spring 2020 as they would have looked at the time, not forecasts for today. The models were trained '
-            'once and saved; this page only loads them.</div>')
+DATA_END = pd.Timestamp(meta["data_end"])
+MODEL_LABELS = {SLIDE_MODEL: "SARIMAX · as in our slides", HOL_MODEL: "SARIMAX + holidays · most accurate",
+                "Linear regression": "Linear regression · what-if", "Random forest": "Random forest · what-if"}
 
-    model_name = st.segmented_control("Model", [SLIDE_MODEL, HOL_MODEL, "Linear regression", "Random forest"],
-                                      default=SLIDE_MODEL) or SLIDE_MODEL
+
+def kv(label: str, value: str) -> str:
+    return (f'<div><div class="kv">{label}</div>'
+            f'<div style="font-size:1.2rem;font-weight:700;color:{INK}">{value}</div></div>')
+
+
+with tab_plan:
+    ui.section_head("Interactive prediction · forecast", "Broadway revenue, next 12 weeks",
+                    "Pick a week to see its forecast and planning range. Further down, look up what any date of the "
+                    "year usually brings.", first=True)
+    ui.html('<div class="banner slim"><b>Historical demo</b> · Our data ends on March 1, 2020, so this is the '
+            'forecast as it looked then. COVID-19 closed Broadway on March 12.</div>')
+    model_name = st.segmented_control("Model", list(MODEL_LABELS), format_func=MODEL_LABELS.get,
+                                      default=SLIDE_MODEL, key="plan_model") or SLIDE_MODEL
 
     if model_name in SARIMAX_MODELS:
-        horizon = st.slider("Weeks ahead (from March 1, 2020)", 1, 12, 1)
-        future = pd.date_range(pd.Timestamp(meta["data_end"]) + pd.Timedelta(days=7), periods=horizon, freq="7D")
+        future = pd.date_range(DATA_END + pd.Timedelta(days=7), periods=12, freq="7D")
         exog = sarimax_exog(future, TIME_ORIGIN, meta["sarimax_variants"][model_name])
-        fc = np.exp(models[model_name].get_forecast(horizon, exog=exog).predicted_mean.to_numpy())
+        fc = np.exp(models[model_name].get_forecast(12, exog=exog).predicted_mean.to_numpy())
         hol_lbl = holiday_labels(future)
         half = np.array([band_for(model_name, h) for h in hol_lbl])
-        tgt, tgt_date, tgt_half, tgt_hol = fc[-1], future[-1], half[-1], hol_lbl.iloc[-1]
-        lo_, hi_ = tgt - tgt_half, tgt + tgt_half
-        kind = f"{tgt_hol} week · holiday band" if isinstance(tgt_hol, str) else "regular week · regular band"
+        opts = [f"{d:%b} {d.day}" + (" ✦" if isinstance(h, str) else "") for d, h in zip(future, hol_lbl)]
+        FC_CURVE = 3
+        if st.session_state.get("fc_pick") not in opts:
+            st.session_state["fc_pick"] = opts[0]
 
-        ui.html(f"""
-        <div class="grid g2" style="margin-top:10px">
-          <div><div class="kv">Forecast revenue · week ending {tgt_date:%b %d, %Y}</div>
-               <div class="big">{money(tgt)}</div>
-               <div class="caption">Broadway-wide gross, {horizon} week{'s' if horizon > 1 else ''} after the last known week ({kind})</div></div>
-          <div><div class="kv">Planning band</div>
-               <div class="big" style="font-size:clamp(2rem,4.5vw,3.2rem)">{money(lo_)} to {money(hi_)}</div>
-               <div class="caption">±{money(tgt_half)}: 90th percentile of validation misses in
-                 {'holiday' if isinstance(tgt_hol, str) else 'regular'} weeks</div></div>
-        </div>
-        <div class="range"><div class="dot" style="left:50%"></div></div>
-        <div class="range-labels"><span>{money(lo_)}</span><span class="mid">{money(tgt)} forecast</span><span>{money(hi_)}</span></div>
-        """)
+        def _fc_click():
+            p = selected_point("fc_chart", curve=FC_CURVE)
+            if p is not None:
+                st.session_state["fc_pick"] = opts[int(p["point_index"])]
 
-        hist = weekly.dropna(subset=["gross_grid"]).tail(26)
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(x=hist["week_ending"], y=hist["gross_grid"] / 1e6, name="Actual revenue",
-                                 line=dict(color=INK, width=2.4), hovertemplate="$%{y:.2f}M<extra>Actual</extra>"))
-        if horizon > 1:
+        ui.html('<div class="pill-hint">Pick a week ending · ✦ holiday week · or click a point on the chart</div>')
+        st.pills("Week ending", opts, key="fc_pick", selection_mode="single", label_visibility="collapsed")
+        i = opts.index(st.session_state["fc_pick"]) if st.session_state.get("fc_pick") in opts else 0
+        d, f, hw, h = future[i], fc[i], half[i], hol_lbl.iloc[i]
+        sw = min(season_week_of(d), 52)
+        kind = f"{h} week" if isinstance(h, str) else "Regular week"
+
+        c1, c2 = st.columns([1, 1.7])
+        with c1:
+            ui.html(f"""
+            <div class="card">
+              <div class="tag">Week ending {d:%a %b %d, %Y} · {kind}</div>
+              <div class="big">{money(f)}</div>
+              <p style="color:{INK}">Planning band <b>{money(f - hw)} to {money(f + hw)}</b> (±{money(hw)},
+                 {'holiday' if isinstance(h, str) else 'regular'}-week band)</p>
+              <div class="range"><div class="dot" style="left:50%"></div></div>
+              <div class="range-labels"><span>{money(f - hw, 1)}</span><span>{money(f + hw, 1)}</span></div>
+              <p style="margin-top:12px">Typical for this time of year: season week {sw}, <b>{zone(wk.loc[sw, 'gross'])}</b>
+                 ({pct(wk.loc[sw, 'gross'])} vs. an average week).</p>
+            </div>""")
+            share = st.number_input("Your show's share of Broadway's gross (%)", 0.1, 25.0, 3.0, 0.1, key="share",
+                                    help="Your weekly gross divided by Broadway's in recent comparable weeks. With "
+                                         f"about {means['shows_lag_1']:.0f} shows running, an average show is around "
+                                         f"{100 / means['shows_lag_1']:.1f}%.")
+            s = share / 100
+            ui.html(f'<div class="caption">At {share:.1f}%, your show would gross about <b>{money(f * s)}</b> '
+                    f'(range {money((f - hw) * s)}–{money((f + hw) * s)}), assuming your share holds steady.</div>')
+        with c2:
+            hist = weekly.dropna(subset=["gross_grid"]).tail(20)
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=hist["week_ending"], y=hist["gross_grid"] / 1e6, name="Actual revenue",
+                                     line=dict(color=INK, width=2.4), hovertemplate="$%{y:.2f}M<extra>Actual</extra>"))
+            fig.add_trace(go.Scatter(x=list(future) + list(future[::-1]),
+                                     y=list((fc + half) / 1e6) + list((fc - half)[::-1] / 1e6),
+                                     fill="toself", fillcolor="rgba(233,201,204,0.7)", line=dict(width=0),
+                                     name="Planning band", hoverinfo="skip"))
+            fig.add_trace(go.Scatter(x=[hist["week_ending"].iloc[-1], future[0]],
+                                     y=[hist["gross_grid"].iloc[-1] / 1e6, fc[0] / 1e6], mode="lines",
+                                     line=dict(color=RED, width=2, dash="dot"), showlegend=False, hoverinfo="skip"))
             fig.add_trace(go.Scatter(
-                x=list(future) + list(future[::-1]), y=list((fc + half) / 1e6) + list((fc - half)[::-1] / 1e6),
-                fill="toself", fillcolor="rgba(233,201,204,0.75)", line=dict(width=0), name="Planning band",
-                hoverinfo="skip"))
-        fig.add_trace(go.Scatter(x=[hist["week_ending"].iloc[-1], future[0]],
-                                 y=[hist["gross_grid"].iloc[-1] / 1e6, fc[0] / 1e6], mode="lines",
-                                 line=dict(color=RED, width=2, dash="dot"), showlegend=False, hoverinfo="skip"))
-        fig.add_trace(go.Scatter(
-            x=future, y=fc / 1e6, name=f"{model_name} forecast", mode="lines+markers",
-            line=dict(color=RED, width=3, dash="dash"),
-            marker=dict(size=[13 if isinstance(h, str) else 9 for h in hol_lbl],
-                        symbol=["diamond" if isinstance(h, str) else "circle" for h in hol_lbl]),
-            error_y=dict(type="data", array=half / 1e6, color=RED, thickness=1.5, width=6, visible=horizon == 1),
-            customdata=np.c_[(fc - half) / 1e6, (fc + half) / 1e6, hol_lbl.fillna("Regular week")],
-            hovertemplate="$%{y:.2f}M (band $%{customdata[0]:.2f}M–$%{customdata[1]:.2f}M)<br>%{customdata[2]}"
-                          "<extra>Forecast</extra>"))
-        ui.style(fig, height=380)
-        fig.update_yaxes(tickprefix="$", ticksuffix="M")
-        fig.update_layout(hovermode="x unified")
-        ui.plot(fig)
+                x=future, y=fc / 1e6, name="Forecast", mode="lines+markers", line=dict(color=RED, width=3, dash="dash"),
+                marker=dict(size=[15 if isinstance(x, str) else 11 for x in hol_lbl],
+                            symbol=["diamond" if isinstance(x, str) else "circle" for x in hol_lbl], color=RED),
+                customdata=np.c_[(fc - half) / 1e6, (fc + half) / 1e6, hol_lbl.fillna("Regular week")],
+                hovertemplate="%{x|%b %d}: $%{y:.2f}M<br>band $%{customdata[0]:.2f}M–$%{customdata[1]:.2f}M"
+                              "<br>%{customdata[2]}<extra></extra>"))
+            fig.add_trace(go.Scatter(x=[d], y=[f / 1e6], mode="markers", showlegend=False, hoverinfo="skip",
+                                     marker=dict(size=24, color="rgba(0,0,0,0)", line=dict(color=INK, width=2.5))))
+            ui.style(fig, height=400)
+            fig.update_yaxes(tickprefix="$", ticksuffix="M")
+            st.plotly_chart(clickable(fig), key="fc_chart", on_select=_fc_click, selection_mode="points",
+                            width="stretch", config=ui.PLOT_CONFIG)
         b = BANDS[model_name]
-        ui.caption(f"The band widens to ±{money(b['holiday'])} in holiday weeks (diamonds) and is ±{money(b['regular'])} "
-                   f"in regular weeks, the 90th percentile of {model_name}'s one-week-ahead misses in 2013–15 validation "
-                   f"for each type of week. Our slides used a single ±{money(BAND_SLIDES)} band for every week; expect "
-                   "more uncertainty the further ahead you look, since the bands were measured one week ahead.")
-
-        rows = []
-        for d, f, h, hw in zip(future, fc, hol_lbl, half):
-            sw = season_week_of(d)
-            rows.append([f"{d:%b %d, %Y}", h if isinstance(h, str) else "Regular week", money(f),
-                         f"{money(f - hw)} – {money(f + hw)}", f"Week {sw} · {zone(wk.loc[sw, 'gross'])}"])
-        ui.table(["Week ending", "Type of week", "Forecast", "Planning band", "Season week · typical demand"], rows)
-
-        ui.section_head("Your show", "Translate the market forecast to your show", small=True)
-        share = st.number_input("Your show's typical share of Broadway's weekly gross (%)", 0.1, 25.0, 3.0, 0.1,
-                                help="Your weekly gross divided by Broadway's weekly gross in recent comparable "
-                                     f"weeks. With about {means['shows_lag_1']:.0f} shows running, an average show "
-                                     f"is around {100 / means['shows_lag_1']:.1f}%.")
-        s = share / 100
-        ui.stats([
-            (money(tgt * s, 2), f"expected gross for your show, week ending {tgt_date:%b %d}"),
-            (f"{money(lo_ * s, 2)}–{money(hi_ * s, 2)}", "planning range at the same share"),
-        ])
-        ui.caption("This is a rough planning translation that assumes your share of the market holds steady. It "
-                   "doesn't account for reviews, cast changes or your own marketing.")
+        ui.caption(f"The band is ±{money(b['regular'])} in regular weeks and ±{money(b['holiday'])} in holiday weeks "
+                   f"(diamonds): the 90th percentile of {model_name}'s one-week-ahead misses in 2013–15 validation for "
+                   f"each type of week. Our slides used one ±{money(BAND_SLIDES)} band for every week. Weeks further "
+                   "ahead are less certain than the band suggests.")
+        with st.expander("All 12 weeks as a table"):
+            rows = []
+            for dd, ff, hh, hw_ in zip(future, fc, hol_lbl, half):
+                sw_ = min(season_week_of(dd), 52)
+                rows.append([f"{dd:%b %d, %Y}", hh if isinstance(hh, str) else "Regular week", money(ff),
+                             f"{money(ff - hw_)} – {money(ff + hw_)}", zone(wk.loc[sw_, "gross"])])
+            ui.table(["Week ending", "Type of week", "Forecast", "Planning band", "Typical demand"], rows)
 
     else:
-        ui.html('<div class="caption">Set a few key inputs. Everything else is held at its average over the test '
-                'period (April 2016 to March 2020).</div>')
-        week_opts = [f"Week {w} · {pd.Timestamp.fromisocalendar(2019, w, 7):%b %d}" for w in range(1, 53)]
+        ui.html('<div class="caption">A what-if view: set the inputs and see next week\'s predicted revenue. Everything '
+                'else is held at its average over the test period (April 2016 to March 2020).</div>')
+        if "wi_date" not in st.session_state:
+            st.session_state["wi_date"] = (DATA_END + pd.Timedelta(days=7)).date()
+
+        def _wi_click():
+            p = selected_point("wi_chart", curve=0)
+            if p is not None:
+                yr = pd.Timestamp(st.session_state["wi_date"]).year
+                st.session_state["wi_date"] = pd.Timestamp.fromisocalendar(yr, int(p["x"]), 7).date()
+
         c1, c2, c3 = st.columns(3)
-        wsel = c1.select_slider("Week of the year", options=week_opts, value=week_opts[9])
-        week = week_opts.index(wsel) + 1
-        last_rev = c2.slider("Last week's revenue ($M)", 15.0, 60.0, round(means["gross_lag_1"] / 1e6, 1), 0.5,
-                             help="Also sets the 2- and 4-week lags and the 4- and 13-week averages to this value "
-                                  "(steady recent revenue), so the 1-week change is zero.")
-        shows = c3.slider("Shows running last week", 20, 42, int(round(means["shows_lag_1"])))
+        c1.date_input("Week to predict", key="wi_date", format="MM/DD/YYYY",
+                      help="Any date; the model uses its week of the year. You can also click the chart.")
+        last_rev = c2.number_input("Last week's revenue ($M)", 10.0, 70.0, round(means["gross_lag_1"] / 1e6, 1), 0.5,
+                                   help="Also used for the 2- and 4-week lags and the 4- and 13-week averages "
+                                        "(steady recent revenue).")
+        shows = c3.number_input("Shows running last week", 15, 45, int(round(means["shows_lag_1"])), 1)
+        sunday = week_ending(st.session_state["wi_date"])
+        week = min(int(sunday.isocalendar()[1]), 52)
 
         def build_row(week_of_year: int) -> pd.DataFrame:
             row = dict(means)
@@ -991,35 +1040,103 @@ with tab4:
         pred = float(model.predict(build_row(week))[0])
         curve = model.predict(pd.concat([build_row(w) for w in range(1, 53)], ignore_index=True))
         change = pred / (last_rev * 1e6) - 1
-
-        c1, c2 = st.columns([1, 1.6])
+        c1, c2 = st.columns([1, 1.7])
         with c1:
             ui.html(f"""
-            <div class="kv">{model_name} · predicted revenue next week</div>
-            <div class="big red">{money(pred)}</div>
-            <div class="caption"><b>{change * 100:+.1f}%</b> vs. last week's {money(last_rev * 1e6, 1)}.
-              Week {week} falls in {pd.Timestamp.fromisocalendar(2019, week, 7):%B}.</div>
-            <div class="caption">Held at test-period averages: revenue 52 weeks earlier ({money(means['gross_lag_52'])}),
-              performances ({means['performances_lag_1']:.0f}), seats sold ({means['seats_sold_lag_1']:,.0f}) and the
-              long-run trend. Test-period average miss for {model_name}: {money(m.loc[model_name, 'MAE'])}.</div>""")
+            <div class="card">
+              <div class="tag">{model_name} · week ending {sunday:%b %d}</div>
+              <div class="big red">{money(pred)}</div>
+              <p style="color:{INK}"><b>{change * 100:+.1f}%</b> vs. last week's {money(last_rev * 1e6, 1)}</p>
+              <p style="margin-top:10px">Held at test-period averages: revenue 52 weeks earlier
+                 ({money(means['gross_lag_52'])}), performances ({means['performances_lag_1']:.0f}), seats sold
+                 ({means['seats_sold_lag_1']:,.0f}) and the long-run trend. Average miss in the test period:
+                 {money(m.loc[model_name, 'MAE'])}.</p>
+            </div>""")
         with c2:
             fig = go.Figure()
             fig.add_trace(go.Scatter(x=list(range(1, 53)), y=curve / 1e6, name="Prediction for each week",
-                                     line=dict(color=TAUPE, width=2.6),
-                                     hovertemplate="Week %{x}: $%{y:.2f}M<extra></extra>"))
-            fig.add_trace(go.Scatter(x=[week], y=[pred / 1e6], mode="markers", name="Selected week",
-                                     marker=dict(color=RED, size=14, line=dict(color=PAPER, width=2)),
-                                     hovertemplate="Week %{x}: $%{y:.2f}M<extra>Selected</extra>"))
+                                     mode="lines+markers", line=dict(color=TAUPE, width=2.6), marker=dict(size=7),
+                                     customdata=[f"{pd.Timestamp.fromisocalendar(2019, w, 7):%b %d}" for w in range(1, 53)],
+                                     hovertemplate="Week of %{customdata}: $%{y:.2f}M<extra></extra>"))
+            fig.add_trace(go.Scatter(x=[week], y=[pred / 1e6], mode="markers", name="Selected week", hoverinfo="skip",
+                                     marker=dict(color=RED, size=15, line=dict(color=PAPER, width=2))))
             fig.add_hline(y=last_rev, line_color=MUTED, line_dash="dot", annotation_text="Last week's revenue",
                           annotation_position="bottom right", annotation_font=dict(family=ui.MONO, color=MUTED))
-            ui.style(fig, height=340, x_title="Week of the year")
+            ui.style(fig, height=340)
             lo, hi = min(curve.min() / 1e6, last_rev), max(curve.max() / 1e6, last_rev)
             fig.update_yaxes(range=[lo * 0.8, hi * 1.2], tickprefix="$", ticksuffix="M")
-            ui.plot(fig)
-        ui.caption("The line shows this model's prediction for every week of the year with the same inputs. It moves "
-                   "much less than the real calendar does because last week's revenue carries most of the signal, and "
-                   "these models have no holiday inputs; the SARIMAX models, which model the yearly cycle and the "
-                   "holidays directly, are the better planning tools.")
+            mt = [pd.Timestamp(2019, mm, 1).isocalendar()[1] or 1 for mm in range(1, 13)]
+            fig.update_xaxes(tickmode="array", tickvals=[max(1, t) for t in mt], ticktext=MONTHS)
+            st.plotly_chart(clickable(fig), key="wi_chart", on_select=_wi_click, selection_mode="points",
+                            width="stretch", config=ui.PLOT_CONFIG)
+        ui.caption("Click the line to pick a week. These models move much less with the calendar than real revenue "
+                   "does, because last week's revenue carries most of their signal and they have no holiday inputs; "
+                   "the SARIMAX models are the better planning tools.")
+
+    # ---------------- B. Season planner ----------------
+    ui.section_head("Season planner", "What does a week usually bring?",
+                    "Pick a date, jump to a key moment, or click a bar. Based on Broadway-wide averages over 34 "
+                    "seasons, so it works for any year.", small=True)
+    if "plan_date" not in st.session_state:
+        st.session_state["plan_date"] = TODAY.date()
+
+    def _preset():
+        name = st.session_state.get("plan_preset")
+        if name:
+            st.session_state["plan_date"] = PRESETS[name]().date()
+            st.session_state["plan_preset"] = None
+
+    def _season_click():
+        p = selected_point("season_chart", curve=0)
+        if p is not None:
+            st.session_state["plan_date"] = next_date_for_season_week(int(p["x"])).date()
+
+    c1, _ = st.columns([1, 3])
+    c1.date_input("Date", key="plan_date", format="MM/DD/YYYY")
+    st.pills("Or jump to", list(PRESETS), key="plan_preset", selection_mode="single", on_change=_preset)
+    sunday = week_ending(st.session_state["plan_date"])
+    w_sel = min(season_week_of(sunday), 52)
+    r = wk.loc[w_sel]
+    hol = holiday_of(sunday)
+    z = zone(r["gross"])
+    hol_chip = f' <span class="chip up">{hol}</span>' if hol else ""
+
+    moves = "".join(f"<li style='margin-bottom:8px'>{t}</li>" for t in moves_for_week(w_sel, r, hol, sunday.year))
+    ui.html(f"""
+    <div class="card planner">
+      <div>
+        <div class="tag">Week ending {sunday:%a %b %d, %Y}</div>{hol_chip}
+        <div class="big {'red' if z in ('Peak', 'Strong') else ''}">{pct(r['gross'])}</div>
+        <p>Broadway gross vs. an average week · season week {w_sel} · <b>{z}</b></p>
+      </div>
+      <div class="kvgrid">
+        {kv('Attendance', pct(r['att'], 1))}{kv('Avg ticket price', pct(r['price'], 1))}
+        {kv('Shows running', pct(r['shows'], 1))}{kv('Seats per show', pct(r['per_show'], 1))}
+        {kv('Houses full', f"{r['capacity']:.0f}%")}{kv('Typical shows open', f"{r['n_shows']:.0f}")}
+      </div>
+      <div class="move" style="margin:0"><div class="tag">What to do this week</div>
+        <ul style="margin:8px 0 0 0;padding-left:1.1rem;line-height:1.5;color:{INK}">{moves}</ul></div>
+    </div>""")
+
+    zones = wk["gross"].map(zone)
+    colors = [RED if g >= 15 else INK if g <= -15 else TAUPE for g in wk["gross"]]
+    fig = go.Figure(go.Bar(
+        x=wk.index, y=wk["gross"],
+        marker=dict(color=colors, cornerradius=3,
+                    line=dict(color=[RED if i == w_sel else "rgba(0,0,0,0)" for i in wk.index], width=3)),
+        customdata=np.c_[wk["date"], zones],
+        hovertemplate="Week %{x} (~%{customdata[0]}): %{y:+.1f}%<br>%{customdata[1]} · click to select<extra></extra>"))
+    fig.add_hline(y=0, line_color=INK, line_width=1)
+    fig.add_annotation(x=w_sel, y=max(r["gross"], 0), text=f"{sunday:%b %d}", showarrow=True, arrowhead=0,
+                       ay=-26, ax=0, font=dict(family=ui.MONO, color=RED, size=12), arrowcolor=RED)
+    ticks = [1, 14, 27, 40, 52]
+    fig.update_xaxes(tickmode="array", tickvals=ticks, ticktext=[wk.loc[t, "date"] for t in ticks])
+    ui.style(fig, height=300, legend=False, ypct=True)
+    st.plotly_chart(clickable(fig), key="season_chart", on_select=_season_click, selection_mode="points",
+                    width="stretch", config=ui.PLOT_CONFIG)
+    ui.html('<div class="legend-row"><span><span class="chip up">Red</span>peak weeks, 15%+ above average</span>'
+            '<span><span class="chip promo">Black</span>slumps, 15%+ below</span>'
+            '<span><span class="chip test">Taupe</span>in between</span></div>')
 
 ui.html('<div class="footer"><span>BANA 212 · Team 7</span><span>Source: Playbill, via Alex Cookson’s Broadway '
         'grosses dataset · CPI: US Bureau of Labor Statistics</span></div>')

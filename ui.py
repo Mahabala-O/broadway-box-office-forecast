@@ -67,6 +67,10 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 }}
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] {{ background: {RED}; border: 1.5px solid {RED}; }}
 [data-testid="stTabs"] [role="tab"][aria-selected="true"] p {{ color: {PAPER}; }}
+@media (max-width: 640px) {{
+  [data-testid="stTabs"] [role="tablist"] {{ flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }}
+  [data-testid="stTabs"] [role="tab"] {{ flex: 0 0 auto; padding: 8px 11px; }}
+}}
 [data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"] {{ display: none; }}
 
 /* Widget labels in the deck's mono style */
@@ -88,24 +92,25 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 
 .ticket {{ display: flex; flex-wrap: wrap; background: {TICKET}; color: {PAPER}; border-radius: 18px;
   position: relative; overflow: hidden; margin: 0 0 1.6rem 0; }}
-.ticket .main {{ flex: 1 1 520px; padding: 34px 38px 32px 38px; }}
-.ticket .stub {{ flex: 0 0 190px; padding: 30px 30px; border-left: 2px dashed rgba(255,248,239,0.8); position: relative; }}
+.ticket .main {{ flex: 1 1 520px; padding: 22px 30px 20px 30px; }}
+.ticket .stub {{ flex: 0 0 300px; padding: 22px 26px; border-left: 2px dashed rgba(255,248,239,0.8); position: relative;
+  display: flex; gap: 24px; align-items: center; }}
 .ticket .stub:before, .ticket .stub:after {{ content: ""; position: absolute; left: -15px; width: 28px; height: 28px;
   border-radius: 50%; background: {PAPER}; }}
 .ticket .stub:before {{ top: -14px; }} .ticket .stub:after {{ bottom: -14px; }}
 .ticket .kicker {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.24em; font-size: 0.78rem; text-transform: uppercase; }}
-.ticket h1 {{ font-family: {DISPLAY}; font-weight: 400; font-size: clamp(2.6rem, 6.4vw, 4.6rem); line-height: 0.95;
-  margin: 18px 0 14px 0; color: {PAPER}; padding: 0; }}
-.ticket .sub {{ font-size: 1.12rem; margin: 0 0 14px 0; opacity: 0.95; }}
-.ticket .names {{ font-weight: 700; font-size: 1.02rem; }}
-.ticket .stat {{ margin-bottom: 16px; }}
+.ticket h1 {{ font-family: {DISPLAY}; font-weight: 400; font-size: clamp(2.1rem, 4.6vw, 3.3rem); line-height: 0.95;
+  margin: 10px 0 8px 0; color: {PAPER}; padding: 0; }}
+.ticket .sub {{ font-size: 1rem; margin: 0 0 8px 0; opacity: 0.95; }}
+.ticket .names {{ font-weight: 600; font-size: 0.92rem; opacity: 0.95; }}
+.ticket .stat {{ margin: 0; }}
 .ticket .stat .k {{ font-family: {MONO}; letter-spacing: 0.2em; font-size: 0.72rem; text-transform: uppercase; }}
-.ticket .stat .v {{ font-family: {DISPLAY}; font-size: 2.6rem; line-height: 1; }}
+.ticket .stat .v {{ font-family: {DISPLAY}; font-size: 2.2rem; line-height: 1; }}
 @media (max-width: 760px) {{
   .ticket .stub {{ flex: 1 1 100%; border-left: none; border-top: 2px dashed rgba(255,248,239,0.8);
-    display: flex; gap: 26px; padding: 18px 26px; }}
+    display: flex; gap: 26px; padding: 14px 24px; }}
   .ticket .stub:before, .ticket .stub:after {{ display: none; }}
-  .ticket .main {{ padding: 26px 24px; }}
+  .ticket .main {{ padding: 20px 22px 16px 22px; }}
 }}
 
 .grid {{ display: grid; gap: 16px; }}
@@ -132,6 +137,7 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 .move p {{ margin: 4px 0 0 0; color: {INK}; line-height: 1.5; }}
 
 .banner {{ background: {SAND}; border-left: 5px solid {RED}; border-radius: 6px; padding: 12px 16px; color: {INK}; margin-bottom: 1rem; }}
+.banner.slim {{ padding: 8px 14px; font-size: 0.92rem; }}
 .banner b {{ font-family: {MONO}; letter-spacing: 0.12em; text-transform: uppercase; color: {RED}; font-size: 0.82rem; }}
 
 table.deck {{ width: 100%; border-collapse: collapse; font-size: 0.98rem; margin: 0.4rem 0 0.6rem 0; }}
@@ -151,6 +157,9 @@ table.deck tr.best td {{ background: #F2DADB; color: {RED}; font-weight: 700; }}
 .big.red {{ color: {RED}; }}
 .kv {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.16em; font-size: 0.76rem; color: {RED}; text-transform: uppercase; margin-top: 6px; }}
 
+.card.planner {{ display: grid; grid-template-columns: 1fr 1.25fr 1.35fr; gap: 22px; align-items: start; }}
+@media (max-width: 900px) {{ .card.planner {{ grid-template-columns: 1fr; }} }}
+.card.planner p {{ margin-top: 2px; }}
 .kvgrid {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; }}
 @media (max-width: 520px) {{ .kvgrid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
 .flow {{ display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 12px; align-items: stretch; }}
@@ -161,6 +170,24 @@ table.deck tr.best td {{ background: #F2DADB; color: {RED}; font-weight: 700; }}
   font-size: 0.8rem; text-transform: uppercase; margin-top: 18px; }}
 .timeline div {{ padding: 12px 14px; white-space: nowrap; }}
 
+.cal {{ display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 0.4rem 0 0.6rem 0; }}
+@media (max-width: 1000px) {{ .cal {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }} }}
+@media (max-width: 520px) {{ .cal {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+.cal .m {{ background: {PAPER}; border: 1.4px solid {RULE}; border-radius: 10px; padding: 10px 12px 12px 12px; }}
+.cal .mn {{ font-family: {DISPLAY}; font-size: 1.5rem; line-height: 1; color: {INK}; }}
+.cal .t {{ font-weight: 700; font-size: 0.93rem; color: {INK}; margin: 6px 0 4px 0; line-height: 1.25; }}
+.cal .d {{ font-size: 0.84rem; color: {MUTED}; line-height: 1.35; }}
+.chip {{ display: inline-block; font-family: {MONO}; font-weight: 700; font-size: 0.66rem; letter-spacing: 0.1em;
+  text-transform: uppercase; border-radius: 999px; padding: 3px 8px; margin-top: 6px; white-space: nowrap; }}
+.chip.up {{ background: {RED}; color: {PAPER}; }}
+.chip.promo {{ background: {INK}; color: {PAPER}; }}
+.chip.test {{ background: {TAUPE}; color: {PAPER}; }}
+.chip.stand {{ border: 1.5px solid {RED}; color: {RED}; }}
+.chip.hold {{ border: 1.5px solid {TAUPE}; color: {MUTED}; }}
+.legend-row {{ display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; color: {MUTED}; font-size: 0.86rem; }}
+.legend-row .chip {{ margin: 0 6px 0 0; }}
+.note {{ color: {MUTED}; font-size: 0.9rem; margin: 0.2rem 0 0.6rem 0; }}
+.pill-hint {{ font-family: {MONO}; font-size: 0.74rem; color: {MUTED}; letter-spacing: 0.06em; margin: -4px 0 4px 0; }}
 .footer {{ display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 2px dashed {RULE};
   margin-top: 3rem; padding-top: 14px; font-family: {MONO}; color: {MUTED}; font-size: 0.82rem; }}
 </style>
