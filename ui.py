@@ -11,17 +11,31 @@ import html as _html
 import plotly.graph_objects as go
 import streamlit as st
 
-# Deck colors
-PAPER = "#FFF8EF"      # content slides
-SAND = "#EDE4D3"       # title slide / cards
-TICKET = "#C8323C"     # ticket red (title slide)
-RED = "#A8262F"        # deep red: headlines, highlights, best model
-TAUPE = "#8F7E6A"      # context bars
-INK = "#231A16"        # text, actuals, baselines
-MUTED = "#5A4D44"      # secondary text
-RULE = "#D9CCB6"       # gridlines and rules
-BLUSH = "#F3E0DD"      # light red fill
-PINK = "#E9C9CC"       # range bar
+# Deck colors. Light is the slide deck; dark is a charcoal "stage" with cream text.
+LIGHT = dict(
+    PAPER="#FFF8EF", SAND="#EDE4D3", TICKET="#C8323C", RED="#A8262F", REDBG="#A8262F", TAUPE="#8F7E6A",
+    INK="#231A16", MUTED="#5A4D44", RULE="#D9CCB6", BLUSH="#F3E0DD", PINK="#E9C9CC",
+    CELL="#FBF4EA", CELL2="#F5EDE1", CELL_BEST="#F2DADB", CELL_LINE="#E8DCCB", SHADOW="rgba(35,26,22,.12)",
+    BAND_FILL="rgba(233,201,204,0.70)", PALE_FILL="rgba(143,126,106,0.22)", TAUPE_FILL="rgba(143,126,106,0.18)",
+    RED_FILL="rgba(168,38,47,0.14)", SLIDE="#C98A8F",
+)
+DARK = dict(
+    PAPER="#141316", SAND="#1F1D22", TICKET="#C8323C", RED="#F4646B", REDBG="#B32D36", TAUPE="#6E6359",
+    INK="#F1EAE0", MUTED="#B9AFA5", RULE="#38343D", BLUSH="#3B2127", PINK="#5C2B33",
+    CELL="#1B1A1E", CELL2="#222026", CELL_BEST="#3B2127", CELL_LINE="#35323A", SHADOW="rgba(0,0,0,.5)",
+    BAND_FILL="rgba(244,100,107,0.22)", PALE_FILL="rgba(150,138,124,0.25)", TAUPE_FILL="rgba(150,138,124,0.18)",
+    RED_FILL="rgba(244,100,107,0.18)", SLIDE="#C07A80",
+)
+ON_RED = "#FFF8EF"     # text on red, same in both themes
+IS_DARK = False
+globals().update(LIGHT)
+
+
+def apply_theme(dark: bool) -> None:
+    """Switch this module's colors (used by charts) to the light or dark palette."""
+    global IS_DARK
+    IS_DARK = bool(dark)
+    globals().update(DARK if dark else LIGHT)
 
 MONO = "'Courier Prime', 'Courier New', monospace"
 SANS = "'Inter', system-ui, sans-serif"
@@ -41,7 +55,13 @@ def esc(s) -> str:
     return _html.escape(str(s))
 
 
-CSS = f"""
+def _css() -> str:
+    """Stylesheet written against CSS variables, so the same rules serve both themes."""
+    (PAPER, SAND, TICKET, RED, REDBG, TAUPE, INK, MUTED, RULE, BLUSH, PINK,
+     CELL, CELL2, CELL_BEST, CELL_LINE, SHADOW) = (f"var(--{k.lower()})" for k in (
+        "PAPER", "SAND", "TICKET", "RED", "REDBG", "TAUPE", "INK", "MUTED", "RULE", "BLUSH", "PINK",
+        "CELL", "CELL2", "CELL_BEST", "CELL_LINE", "SHADOW"))
+    return f"""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Courier+Prime:wght@400;700&family=Inter:wght@400;500;600;700&display=swap');
 
@@ -67,8 +87,8 @@ header[data-testid="stHeader"] {{ background: transparent; }}
   font-family: {MONO} !important; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.08em; font-size: 0.8rem; color: {INK};
 }}
-[data-testid="stTabs"] [role="tab"][aria-selected="true"] {{ background: {RED}; border: 1.5px solid {RED}; }}
-[data-testid="stTabs"] [role="tab"][aria-selected="true"] p {{ color: {PAPER}; }}
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] {{ background: {REDBG}; border: 1.5px solid {REDBG}; }}
+[data-testid="stTabs"] [role="tab"][aria-selected="true"] p {{ color: {ON_RED}; }}
 @media (max-width: 640px) {{
   [data-testid="stTabs"] [role="tablist"] {{ flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }}
   [data-testid="stTabs"] [role="tab"] {{ flex: 0 0 auto; padding: 8px 11px; }}
@@ -81,6 +101,10 @@ header[data-testid="stHeader"] {{ background: transparent; }}
   letter-spacing: 0.12em; font-size: 0.78rem; color: {RED};
 }}
 
+/* Inputs follow the theme */
+[data-baseweb="input"], [data-baseweb="base-input"], [data-testid="stDateInputField"] {{ background: {SAND} !important; }}
+.stApp input {{ color: {INK} !important; }}
+
 /* Components */
 .eyebrow {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
   color: {RED}; font-size: 0.82rem; margin: 0 0 0.2rem 0; }}
@@ -92,7 +116,7 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 .caption {{ font-family: {SANS}; color: {MUTED}; font-size: 0.98rem; line-height: 1.55; margin: 0.2rem 0 0.8rem 0; max-width: 64rem; }}
 .source {{ font-family: {MONO}; color: {MUTED}; font-size: 0.8rem; margin-top: 0.4rem; }}
 
-.ticket {{ display: flex; flex-wrap: wrap; background: {TICKET}; color: {PAPER}; border-radius: 18px;
+.ticket {{ display: flex; flex-wrap: wrap; background: {TICKET}; color: {ON_RED}; border-radius: 18px;
   position: relative; overflow: hidden; margin: 0 0 1.6rem 0; }}
 .ticket .main {{ flex: 1 1 520px; padding: 22px 30px 20px 30px; }}
 .ticket .stub {{ flex: 0 0 300px; padding: 22px 26px; border-left: 2px dashed rgba(255,248,239,0.8); position: relative;
@@ -102,7 +126,7 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 .ticket .stub:before {{ top: -14px; }} .ticket .stub:after {{ bottom: -14px; }}
 .ticket .kicker {{ font-family: {MONO}; font-weight: 700; letter-spacing: 0.24em; font-size: 0.78rem; text-transform: uppercase; }}
 .ticket h1 {{ font-family: {DISPLAY}; font-weight: 400; font-size: clamp(2.1rem, 4.6vw, 3.3rem); line-height: 0.95;
-  margin: 10px 0 8px 0; color: {PAPER}; padding: 0; }}
+  margin: 10px 0 8px 0; color: {ON_RED}; padding: 0; }}
 .ticket .sub {{ font-size: 1rem; margin: 0 0 8px 0; opacity: 0.95; }}
 .ticket .names {{ font-weight: 600; font-size: 0.92rem; opacity: 0.95; }}
 .ticket .stat {{ margin: 0; }}
@@ -143,11 +167,11 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 .banner b {{ font-family: {MONO}; letter-spacing: 0.12em; text-transform: uppercase; color: {RED}; font-size: 0.82rem; }}
 
 table.deck {{ width: 100%; border-collapse: collapse; font-size: 0.98rem; margin: 0.4rem 0 0.6rem 0; }}
-table.deck th {{ background: {RED}; color: {PAPER}; font-weight: 600; padding: 12px 12px; text-align: center; border: 1px solid #E8DCCB; }}
+table.deck th {{ background: {REDBG}; color: {ON_RED}; font-weight: 600; padding: 12px 12px; text-align: center; border: 1px solid {CELL_LINE}; }}
 table.deck th:first-child, table.deck td:first-child {{ text-align: left; }}
-table.deck td {{ padding: 11px 12px; text-align: center; border: 1px solid #E8DCCB; background: #FBF4EA; }}
-table.deck tr:nth-child(even) td {{ background: #F5EDE1; }}
-table.deck tr.best td {{ background: #F2DADB; color: {RED}; font-weight: 700; }}
+table.deck td {{ padding: 11px 12px; text-align: center; border: 1px solid {CELL_LINE}; background: {CELL}; color: {INK}; }}
+table.deck tr:nth-child(even) td {{ background: {CELL2}; }}
+table.deck tr.best td {{ background: {CELL_BEST}; color: {RED}; font-weight: 700; }}
 .tablewrap {{ overflow-x: auto; }}
 
 .range {{ position: relative; height: 26px; background: {PINK}; border-radius: 13px; margin: 22px 8px 8px 8px; }}
@@ -181,9 +205,9 @@ table.deck tr.best td {{ background: #F2DADB; color: {RED}; font-weight: 700; }}
 .cal .d {{ font-size: 0.84rem; color: {MUTED}; line-height: 1.35; }}
 .chip {{ display: inline-block; font-family: {MONO}; font-weight: 700; font-size: 0.66rem; letter-spacing: 0.1em;
   text-transform: uppercase; border-radius: 999px; padding: 3px 8px; margin-top: 6px; white-space: nowrap; }}
-.chip.up {{ background: {RED}; color: {PAPER}; }}
+.chip.up {{ background: {REDBG}; color: {ON_RED}; }}
 .chip.promo {{ background: {INK}; color: {PAPER}; }}
-.chip.test {{ background: {TAUPE}; color: {PAPER}; }}
+.chip.test {{ background: {TAUPE}; color: {ON_RED}; }}
 .chip.stand {{ border: 1.5px solid {RED}; color: {RED}; }}
 .chip.hold {{ border: 1.5px solid {TAUPE}; color: {MUTED}; }}
 .legend-row {{ display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; color: {MUTED}; font-size: 0.86rem; }}
@@ -197,7 +221,7 @@ table.deck tr.best td {{ background: #F2DADB; color: {RED}; font-weight: 700; }}
   margin-right: 9px; transform: translateY(-2px); }}
 .topbar .meta {{ font-size: 0.76rem; color: {MUTED}; letter-spacing: 0.12em; text-transform: uppercase; }}
 
-.fticket {{ display: flex; background: {TICKET}; color: {PAPER}; border-radius: 16px; position: relative; overflow: hidden; }}
+.fticket {{ display: flex; background: {TICKET}; color: {ON_RED}; border-radius: 16px; position: relative; overflow: hidden; }}
 .fticket .fmain {{ flex: 1 1 auto; padding: 18px 22px 16px 22px; min-width: 0; }}
 .fticket .fstub {{ flex: 0 0 118px; border-left: 2px dashed rgba(255,248,239,0.85); padding: 18px 12px; position: relative;
   text-align: center; display: flex; flex-direction: column; justify-content: center; }}
@@ -241,10 +265,10 @@ a.jump:hover {{ border-color: {RED}; color: {RED} !important; }}
 .stats .s:nth-child(4) {{ animation-delay: .24s; }}
 @keyframes rise {{ from {{ opacity: 0; transform: translateY(12px); }} to {{ opacity: 1; transform: none; }} }}
 .cal .m {{ transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }}
-.cal .m:hover {{ transform: translateY(-3px) rotate(-.6deg); box-shadow: 0 6px 14px rgba(35,26,22,.12); border-color: {RED}; }}
+.cal .m:hover {{ transform: translateY(-3px) rotate(-.6deg); box-shadow: 0 6px 14px {SHADOW}; border-color: {RED}; }}
 .shortlist-head {{ display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; margin: 18px 0 6px 0; }}
 .shortlist {{ display: flex; gap: 10px; flex-wrap: wrap; }}
-.ministub {{ background: {RED}; color: {PAPER}; border-radius: 10px; padding: 8px 12px; min-width: 128px;
+.ministub {{ background: {REDBG}; color: {ON_RED}; border-radius: 10px; padding: 8px 12px; min-width: 128px;
   border-left: 2px dashed rgba(255,248,239,.8); animation: drop .45s cubic-bezier(.2,.8,.2,1) both; }}
 .ministub .k {{ font-family: {MONO} !important; font-weight: 700; font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; opacity: .9; }}
 .ministub .d {{ font-family: {DISPLAY} !important; font-size: 1.25rem; line-height: 1.1; }}
@@ -252,6 +276,18 @@ a.jump:hover {{ border-color: {RED}; color: {RED} !important; }}
 .ministub .r {{ font-size: .78rem; opacity: .92; }}
 @keyframes drop {{ from {{ opacity: 0; transform: translateY(-16px) rotate(-6deg); }} to {{ opacity: 1; transform: none; }} }}
 .stats {{ margin-bottom: 1.2rem; }}
+@media (max-width: 560px) {{
+  .stats {{ grid-template-columns: 1fr 1fr; gap: 14px 12px; }}
+  .stats .s {{ padding-left: 10px; border-left-width: 3px; }}
+  .stats .v {{ font-size: 2.1rem; }}
+  .stats .l {{ font-size: 0.86rem; }}
+  .headline {{ font-size: 2rem; }}
+  .headline.sm {{ font-size: 1.6rem; }}
+  .dek {{ font-size: 1rem; }}
+  .card {{ padding: 16px; }}
+  table.deck {{ font-size: 0.86rem; }}
+  table.deck th, table.deck td {{ padding: 8px 8px; }}
+}}
 @media (prefers-reduced-motion: reduce) {{
   .curtain {{ display: none; }}
   .bulbs i, .stats .s, .ministub {{ animation: none !important; }}
@@ -265,7 +301,13 @@ a.jump:hover {{ border-color: {RED}; color: {RED} !important; }}
 
 
 def inject_css() -> None:
-    st.html(CSS)
+    pal = DARK if IS_DARK else LIGHT
+    keys = ("PAPER", "SAND", "TICKET", "RED", "REDBG", "TAUPE", "INK", "MUTED", "RULE", "BLUSH", "PINK",
+            "CELL", "CELL2", "CELL_BEST", "CELL_LINE", "SHADOW")
+    root = "".join(f"--{k.lower()}: {pal[k]};" for k in keys)
+    scheme = "dark" if IS_DARK else "light"
+    # color-scheme tells mobile browsers the page handles its own theme, so they don't auto-darken it
+    st.html(f'<style>:root {{ {root} color-scheme: {scheme}; }}</style>' + _css())
 
 
 # --------------------------------------------------------------------------
@@ -276,7 +318,8 @@ def section_head(eyebrow: str, headline: str, dek: str = "", small: bool = False
     cls = "headline sm" if small else "headline"
     wrap = "" if first else "section"
     ident = f' id="sec-{anchor}"' if anchor else ""
-    html(f"""<div class="{wrap}"{ident}><div class="eyebrow">{eyebrow}</div><div class="{cls}">{headline}</div>
+    brow = f'<div class="eyebrow">{eyebrow}</div>' if eyebrow else ""
+    html(f"""<div class="{wrap}"{ident}>{brow}<div class="{cls}">{headline}</div>
              {f'<div class="dek">{dek}</div>' if dek else ''}</div>""")
 
 

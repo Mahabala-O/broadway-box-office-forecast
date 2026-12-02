@@ -19,14 +19,14 @@ CSS = """
 .main { flex: 1 1 auto; min-width: 0; background: #C8323C; border-radius: 16px 0 0 16px;
         padding: 18px 22px 16px 22px; position: relative; }
 .main::before, .main::after { content: ""; position: absolute; right: -12px; width: 24px; height: 24px;
-        border-radius: 50%; background: #FFF8EF; z-index: 2; }
+        border-radius: 50%; background: var(--paper, #FFF8EF); z-index: 2; }
 .main::before { top: -12px; } .main::after { bottom: -12px; }
 .stub { flex: 0 0 120px; background: #C8323C; border-radius: 0 16px 16px 0; border-left: 2px dashed rgba(255,248,239,.85);
         padding: 16px 10px; text-align: center; display: flex; flex-direction: column; justify-content: center;
         cursor: grab; user-select: none; touch-action: pan-y; transform-origin: 0% 100%;
         transition: transform .18s ease, filter .18s ease; outline: none; }
 .stub:hover { transform: rotate(-3deg) translateX(2px); filter: brightness(1.05); }
-.stub:focus-visible { box-shadow: 0 0 0 3px #231A16; }
+.stub:focus-visible { box-shadow: 0 0 0 3px var(--ink, #231A16); }
 .stub.grab { cursor: grabbing; transition: none; }
 .tk.torn .stub { animation: tk-tear .7s cubic-bezier(.45,.05,.55,.95) forwards; pointer-events: none; }
 @keyframes tk-tear { 0% { transform: none; }

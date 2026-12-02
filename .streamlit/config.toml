@@ -1,6 +1,19 @@
 [theme]
-base = "light"
+font = "Inter, system-ui, sans-serif"
+
+[theme.light]
 primaryColor = "#A8262F"
-backgroundColor = "#FFF9F0"
+backgroundColor = "#FFF8EF"
 secondaryBackgroundColor = "#EDE4D3"
 textColor = "#231A16"
+borderColor = "#D9CCB6"
+
+[theme.dark]
+primaryColor = "#F4646B"
+backgroundColor = "#141316"
+secondaryBackgroundColor = "#1F1D22"
+textColor = "#F1EAE0"
+borderColor = "#38343D"
+
+[client]
+toolbarMode = "minimal"

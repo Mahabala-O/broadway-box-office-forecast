@@ -21,7 +21,6 @@ from statsmodels.tsa.statespace.sarimax import SARIMAXResults
 import ui
 from ticket import tear_ticket
 from calendar_features import HOLIDAY_GROUPS, HOLIDAY_NOTES, HOLIDAYS, calendar_features, holiday_labels, sarimax_exog
-from ui import BLUSH, INK, MUTED, PAPER, RED, RULE, SAND, TAUPE
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -41,7 +40,11 @@ MODEL_CODES = {"best": HOL_MODEL, "slides": SLIDE_MODEL, "lr": "Linear regressio
 CODE_OF = {v: k for k, v in MODEL_CODES.items()}
 
 st.set_page_config(page_title="Broadway Box Office Seasonality", page_icon="🎟️", layout="wide")
+ui.apply_theme(st.context.theme.type == "dark")
 ui.inject_css()
+BLUSH, INK, MUTED, PAPER, RED, RULE, SAND, TAUPE = ui.BLUSH, ui.INK, ui.MUTED, ui.PAPER, ui.RED, ui.RULE, ui.SAND, ui.TAUPE
+_ua = str(st.context.headers.get("User-Agent", "")).lower()
+IS_MOBILE = any(k in _ua for k in ("mobi", "iphone", "android"))  # phones get horizontal month charts
 
 
 # --------------------------------------------------------------------------
@@ -284,6 +287,32 @@ def clickable(fig: go.Figure) -> go.Figure:
     return fig
 
 
+def month_bar(vals, name: str, hover: str, **kw) -> go.Bar:
+    """A bar per month: vertical on desktop, horizontal on phones (12 readable rows).
+
+    `hover` uses {m} for the month and {v:fmt} for the value."""
+    m, axis = ("%{y}", "y") if IS_MOBILE else ("%{x}", "x")
+    val_axis = "x" if IS_MOBILE else "y"
+    ht = hover.replace("{m}", m).replace("{v", "%{" + val_axis)
+    if IS_MOBILE:
+        return go.Bar(y=MONTHS, x=list(vals), orientation="h", name=name, hovertemplate=ht, **kw)
+    return go.Bar(x=MONTHS, y=list(vals), name=name, hovertemplate=ht, **kw)
+
+
+def finish_month_chart(fig: go.Figure, height: int, legend: bool, value_axis: bool = True) -> None:
+    if IS_MOBILE:
+        fig.add_vline(x=0, line_color=INK, line_width=1.2)
+        ui.style(fig, height=max(height, 600), legend=legend)
+        fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(family=ui.MONO, color=INK, size=12))
+        fig.update_xaxes(ticksuffix="%", showgrid=value_axis, gridcolor=RULE, showticklabels=value_axis)
+        fig.update_layout(bargap=0.22)
+    else:
+        fig.add_hline(y=0, line_color=INK, line_width=1.2)
+        ui.style(fig, height=height, legend=legend, ypct=True)
+        if not value_axis:
+            fig.update_yaxes(showgrid=False, showticklabels=False)
+
+
 def kv(label: str, value: str) -> str:
     return (f'<div><div class="kv">{label}</div>'
             f'<div style="font-size:1.2rem;font-weight:700;color:{INK}">{value}</div></div>')
@@ -336,9 +365,9 @@ tab_plan, tab_sum, tab_desc, tab_model = st.tabs(["01 · Plan ahead", "02 · Exe
 # 01 Plan ahead (interactive prediction)
 # ==========================================================================
 with tab_plan:
-    ui.section_head("Interactive prediction", "Plan the weeks ahead",
-                    "Pick a week, or jump to a holiday, to see what Broadway will likely take in and the range to "
-                    "budget for. Further down, look up what any date usually brings.", first=True)
+    ui.section_head("", "What will Broadway take in?",
+                    "Pick a day or jump to a holiday to see a week's likely revenue and the range to budget for. "
+                    "Further down, see what any week of the year usually brings.", first=True)
     ui.html('<div class="banner slim"><b>Historical demo</b> · Our data ends on March 1, 2020, so this forecasts the '
             'year after that (March 2020 to February 2021) as it looked at the time. COVID-19 closed Broadway on '
             'March 12, so those weeks never happened.</div>')
@@ -456,7 +485,7 @@ with tab_plan:
                                      hovertemplate="Week of %{customdata}<br>Broadway took in $%{y:.1f}M<extra></extra>"))
             fig.add_trace(go.Scatter(x=list(future) + list(future[::-1]),
                                      y=list((fc + half) / 1e6) + list((fc - half)[::-1] / 1e6),
-                                     fill="toself", fillcolor="rgba(233,201,204,0.7)", line=dict(width=0),
+                                     fill="toself", fillcolor=ui.BAND_FILL, line=dict(width=0),
                                      name="Range to budget for", hoverinfo="skip"))
             fig.add_trace(go.Scatter(x=[hist["week_ending"].iloc[-1], future[0]],
                                      y=[hist["gross_grid"].iloc[-1] / 1e6, fc[0] / 1e6], mode="lines",
@@ -498,7 +527,7 @@ with tab_plan:
                     'shortlist and see their combined revenue.</div>')
 
         b = BANDS[model_name]
-        ui.caption(f"Black is what Broadway actually took in; red dashes are the forecast and the shaded area is the range "
+        ui.caption(f"The solid line is what Broadway actually took in; red dashes are the forecast and the shaded area is the range "
                    f"to budget for. The range is wider on holiday weeks (◆), ±{money(b['holiday'], 1)} instead of "
                    f"±{money(b['regular'], 1)} next week, and it keeps widening the further ahead you look. These weeks "
                    "never happened: COVID-19 closed Broadway on March 12, 2020.")
@@ -655,16 +684,16 @@ with tab_plan:
         hovertemplate="Week of ~%{customdata[0]}: %{y:+.0f}% vs. an average week · %{customdata[1]}"
                       "<br>Click to plan this week<extra></extra>"))
     fig.add_hline(y=0, line_color=INK, line_width=1)
-    fig.add_annotation(x=w_sel, y=max(r["gross"], 0), text=week_label(sunday, year=False), showarrow=True, arrowhead=0,
+    fig.add_annotation(x=w_sel, y=max(r["gross"], 0), text=f"{sunday - pd.Timedelta(days=6):%b} {(sunday - pd.Timedelta(days=6)).day}", showarrow=True, arrowhead=0,
                        ay=-26, ax=0, font=dict(family=ui.MONO, color=RED, size=12), arrowcolor=RED)
     ticks = [1, 14, 27, 40, 52]
     fig.update_xaxes(tickmode="array", tickvals=ticks, ticktext=[wk.loc[t, "date"] for t in ticks])
     ui.style(fig, height=300, legend=False, ypct=True)
     st.plotly_chart(clickable(fig), key="season_chart", on_select=_season_click, selection_mode="points",
                     width="stretch", config=ui.PLOT_CONFIG)
-    ui.html('<div class="legend-row"><span><span class="chip up">Red</span>busy weeks, 15%+ above average</span>'
-            '<span><span class="chip promo">Black</span>slow weeks, 15%+ below</span>'
-            '<span><span class="chip test">Taupe</span>in between</span></div>')
+    ui.html('<div class="legend-row"><span><span class="chip up">Busy</span>15%+ above an average week</span>'
+            '<span><span class="chip promo">Slow</span>15%+ below</span>'
+            '<span><span class="chip test">In between</span></span></div>')
 
     # ---------------- Share ----------------
     st.query_params.from_dict(share_params)
@@ -680,7 +709,7 @@ with tab_plan:
 # 02 Executive summary
 # ==========================================================================
 with tab_sum:
-    ui.section_head("Executive summary", "The calendar is the one thing you can plan around", first=True)
+    ui.section_head("", "The calendar is the one thing you can plan around", first=True)
     ui.stats([
         (pct(peak["gross"]), "Christmas-to-New Year's week vs. an average week"),
         (f"{feb['capacity'].min():.0f}%", "full: theaters in early February, the emptiest of the year"),
@@ -799,7 +828,7 @@ with tab_sum:
 # 03 Descriptive analytics
 # ==========================================================================
 with tab_desc:
-    ui.section_head("Descriptive analytics", "The Broadway year, week by week",
+    ui.section_head("", "The Broadway year, week by week",
                     "How Broadway's year moves, and what each pattern means for pricing, marketing and budgets.",
                     first=True)
     jumps = [("trend", "Growth"), ("months", "Months"), ("weeks", "Weeks"), ("holidays", "Holidays"),
@@ -852,21 +881,22 @@ with tab_desc:
     ui.section_head("Months", f"{MONTH_NAMES[hi[0] - 1]} and {MONTH_NAMES[hi[1] - 1]} lead. {MONTH_NAMES[lo - 1]} lags.",
                     f"Gross vs. an average week, by month ({scope_txt})", small=True, anchor="months")
     colors = [RED if i in hi else INK if i == lo else TAUPE for i in mg.index]
-    fig = go.Figure(go.Bar(
-        x=MONTHS, y=mg.values, marker=dict(color=colors, cornerradius=4), name=scope_txt.capitalize(),
+    fig = go.Figure(month_bar(
+        mg.values, scope_txt.capitalize(),
+        "A regular {m} week: {v:+.1f}% vs. an average week<extra></extra>" if separate else
+        "{m}: {v:+.1f}% vs. an average week<extra></extra>",
+        marker=dict(color=colors, cornerradius=4),
         text=[f"{v:+.1f}%" for v in mg.values], textposition="outside", cliponaxis=False, constraintext="none",
-        textfont=dict(family=ui.MONO, color=[RED if i in hi else INK for i in mg.index], size=13),
-        hovertemplate="A regular %{x} week: %{y:+.1f}% vs. an average week<extra></extra>" if separate else
-                      "%{x}: %{y:+.1f}% vs. an average week<extra></extra>"))
+        textfont=dict(family=ui.MONO, color=[RED if i in hi else INK for i in mg.index], size=12 if IS_MOBILE else 13)))
     if separate:
-        fig.add_trace(go.Bar(x=MONTHS, y=monthly_all["gross"].values, name="With holiday weeks (as in the slides)",
-                             marker=dict(color="rgba(143,126,106,0.22)", line=dict(color=MUTED, width=1.2),
-                                         cornerradius=4),
-                             hovertemplate="%{x} with holiday weeks: %{y:+.1f}%<extra></extra>"))
+        fig.add_trace(month_bar(monthly_all["gross"].values, "With holiday weeks (as in the slides)",
+                                "{m} with holiday weeks: {v:+.1f}%<extra></extra>",
+                                marker=dict(color=ui.PALE_FILL, line=dict(color=MUTED, width=1.2), cornerradius=4)))
         fig.update_layout(barmode="group", bargroupgap=0.06)
-    fig.add_hline(y=0, line_color=INK, line_width=1.2)
-    ui.style(fig, height=380, legend=separate, ypct=True)
-    fig.update_yaxes(showgrid=False, showticklabels=False)
+    finish_month_chart(fig, 380, legend=separate, value_axis=False)
+    if IS_MOBILE:
+        span = max(abs(mg.min()), abs(mg.max()), abs(monthly_all["gross"].min()), abs(monthly_all["gross"].max()))
+        fig.update_xaxes(range=[-span * 1.45, span * 1.45])
     ui.plot(fig)
     if separate:
         ui.caption(f"In a regular week, {MONTH_NAMES[hi[0] - 1]} ({pct(mg.loc[hi[0]], 1)}) and {MONTH_NAMES[hi[1] - 1]} "
@@ -896,7 +926,7 @@ with tab_desc:
                              text=[f"  +{peak['gross']:.0f}% above average"], textposition="middle right",
                              textfont=dict(family=ui.MONO, color=RED, size=13), hoverinfo="skip"))
     fig.add_hline(y=0, line_color=INK, line_width=1.2, line_dash="dash")
-    for x, t in [(16, "Sept. slump"), (35.5, "Post-holiday slump")]:
+    for x, t in ([(16, "Sept."), (35.5, "Post-holiday")] if IS_MOBILE else [(16, "Sept. slump"), (35.5, "Post-holiday slump")]):
         fig.add_annotation(x=x, y=wk["gross"].min() - 7, text=f"<b>{t}</b>", showarrow=False,
                            font=dict(family=ui.MONO, color=INK, size=12))
     fig.update_xaxes(tickmode="array", tickvals=[1, 14, 27, 40, 49], ticktext=["Jun", "Sep", "Dec", "Mar", "May"])
@@ -927,7 +957,7 @@ with tab_desc:
     fig.add_vline(x=0, line_color=INK, line_width=1.2)
     ui.style(fig, height=380, legend=False)
     fig.update_xaxes(ticksuffix="%", showgrid=True, gridcolor=RULE,
-                     range=[order["gross_lift"].min() - 8, order["gross_lift"].max() + 8])
+                     range=[order["gross_lift"].min() - 16, order["gross_lift"].max() + 10])
     fig.update_yaxes(showgrid=False, tickfont=dict(family=ui.SANS, size=14, color=INK))
     ui.plot(fig)
     long_wk = L.loc[["Memorial Day", "July 4", "Labor Day"]]
@@ -957,14 +987,12 @@ with tab_desc:
     c1, c2 = st.columns([1.7, 1])
     with c1:
         fig = go.Figure()
-        fig.add_trace(go.Bar(x=MONTHS, y=mon["att"], name="People", marker=dict(color=TAUPE, cornerradius=3),
-                             hovertemplate="%{x}: %{y:+.0f}% people vs. average<extra></extra>"))
-        fig.add_trace(go.Bar(x=MONTHS, y=mon["price"], name="Average ticket price",
-                             marker=dict(color=RED, cornerradius=3),
-                             hovertemplate="%{x}: tickets %{y:+.1f}% vs. average<extra></extra>"))
-        fig.add_hline(y=0, line_color=INK, line_width=1.2)
-        ui.style(fig, height=380, ypct=True)
+        fig.add_trace(month_bar(mon["att"], "People", "{m}: {v:+.0f}% people vs. average<extra></extra>",
+                                marker=dict(color=TAUPE, cornerradius=3)))
+        fig.add_trace(month_bar(mon["price"], "Average ticket price", "{m}: tickets {v:+.1f}% vs. average<extra></extra>",
+                                marker=dict(color=RED, cornerradius=3)))
         fig.update_layout(barmode="group", bargroupgap=0.1)
+        finish_month_chart(fig, 380, legend=True)
         ui.plot(fig)
     with c2:
         ui.html(f"""
@@ -1054,7 +1082,7 @@ with tab_desc:
         fig.add_trace(go.Box(y=box_src.loc[box_src["month"] == i, "gross_idx"], x=[name] * n_i, name=name,
                              marker=dict(color=RED if hot else TAUPE, size=5, opacity=0.8),
                              line=dict(color=RED if hot else TAUPE, width=1.6),
-                             fillcolor="rgba(168,38,47,0.14)" if hot else "rgba(143,126,106,0.18)",
+                             fillcolor=ui.RED_FILL if hot else ui.TAUPE_FILL,
                              boxpoints="outliers", showlegend=False))
     if separate:
         hw_ = seasonal[seasonal["is_holiday"]]
@@ -1083,7 +1111,7 @@ with tab_desc:
 # 04 Model performance
 # ==========================================================================
 with tab_model:
-    ui.section_head("Model performance", "How much to trust the forecast",
+    ui.section_head("", "How much to trust the forecast",
                     "Each model forecast one week at a time for four years it had never seen (April 2016 to March 2020). "
                     "Here's how close each came.", first=True)
     ui.html(f"""
@@ -1100,7 +1128,7 @@ with tab_model:
     </div>
     <div class="timeline">
       <div style="flex:28;background:{INK};color:{PAPER}">Train · 1985–2012</div>
-      <div style="flex:3;background:{TAUPE};color:{INK}">Validate</div>
+      <div style="flex:3;background:{TAUPE};color:{ui.ON_RED if ui.IS_DARK else INK}">Validate</div>
       <div style="flex:4;background:{RED};color:{PAPER};text-align:center">Test</div>
     </div>
     <div class="caption" style="margin-top:8px">Settings were picked on 2013–15; each model was then scored once on 204
@@ -1112,14 +1140,14 @@ with tab_model:
     base = {"Same as last week", "Same week last year"}
     fig = go.Figure(go.Bar(
         y=[model_label(x) for x in order["model"]], x=order["MAE"] / 1e6, orientation="h",
-        marker=dict(color=[RED if x == BEST else "#C98A8F" if x == SLIDE_MODEL else INK if x in base else TAUPE
+        marker=dict(color=[RED if x == BEST else ui.SLIDE if x == SLIDE_MODEL else INK if x in base else TAUPE
                            for x in order["model"]], cornerradius=5),
         text=[money(v) for v in order["MAE"]], textposition="outside", cliponaxis=False,
-        textfont=dict(family=ui.MONO, size=14, color=[RED if x == BEST else INK for x in order["model"]]),
+        textfont=dict(family=ui.MONO, size=12 if IS_MOBILE else 14, color=[RED if x == BEST else INK for x in order["model"]]),
         hovertemplate="%{y}: off by $%{x:.2f}M a week on average<extra></extra>"))
     ui.style(fig, height=350, legend=False)
-    fig.update_xaxes(showticklabels=False, showgrid=False)
-    fig.update_yaxes(showgrid=False, tickfont=dict(family=ui.SANS, size=14, color=INK))
+    fig.update_xaxes(showticklabels=False, showgrid=False, range=[0, order["MAE"].max() / 1e6 * (1.45 if IS_MOBILE else 1.2)])
+    fig.update_yaxes(showgrid=False, tickfont=dict(family=ui.SANS, size=12 if IS_MOBILE else 14, color=INK))
     fig.update_layout(bargap=0.35)
     ui.plot(fig)
     ui.caption(f"{BEST} is off by {money(m.loc[BEST, 'MAE'], 1)} a week on average, "
@@ -1146,7 +1174,7 @@ with tab_model:
     pick_models = st.pills("Compare models", MODEL_NAMES, default=[SLIDE_MODEL, HOL_MODEL], selection_mode="multi",
                            help="Pick one or more models to draw against the actual revenue.")
     pick_models = list(pick_models) or [BEST]
-    line_style = {SLIDE_MODEL: ("#C98A8F", "dot"), HOL_MODEL: (RED, "dash"), "Linear regression": (TAUPE, "dash"),
+    line_style = {SLIDE_MODEL: (ui.SLIDE, "dot"), HOL_MODEL: (RED, "dash"), "Linear regression": (TAUPE, "dash"),
                   "Random forest": (TAUPE, "dot"), "Same as last week": (MUTED, "dot"),
                   "Same week last year": (MUTED, "dashdot")}
     c1, c2 = st.columns([2, 1])
