@@ -101,6 +101,19 @@ header[data-testid="stHeader"] {{ background: transparent; }}
   letter-spacing: 0.12em; font-size: 0.78rem; color: {RED};
 }}
 
+/* Segmented controls as separate rounded chips, so they wrap cleanly on phones */
+.st-key-plan_model [data-testid="stButtonGroup"] div:has(> button),
+.st-key-diag_model [data-testid="stButtonGroup"] div:has(> button),
+.st-key-hol_mode [data-testid="stButtonGroup"] div:has(> button) {{ flex-wrap: wrap; gap: 8px; }}
+.st-key-plan_model [data-testid="stButtonGroup"] button,
+.st-key-diag_model [data-testid="stButtonGroup"] button,
+.st-key-hol_mode [data-testid="stButtonGroup"] button {{
+  border-radius: 999px !important; margin: 0 !important; border-width: 1.4px !important; padding: 6px 14px !important;
+  min-height: 0 !important; }}
+.st-key-plan_model [data-testid="stButtonGroup"] button[aria-checked="false"],
+.st-key-diag_model [data-testid="stButtonGroup"] button[aria-checked="false"],
+.st-key-hol_mode [data-testid="stButtonGroup"] button[aria-checked="false"] {{ border-color: {RULE} !important; }}
+
 /* Inputs follow the theme */
 [data-baseweb="input"], [data-baseweb="base-input"], [data-testid="stDateInputField"] {{ background: {SAND} !important; }}
 .stApp input {{ color: {INK} !important; }}

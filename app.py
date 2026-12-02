@@ -842,7 +842,7 @@ with tab_desc:
           the Holidays chart; each is compared with the regular weeks of the same month and season.</div>""")
     hol_mode = st.segmented_control(
         "Holiday weeks in the monthly charts",
-        ["Separate (recommended)", "Included (as in the slides)"], default="Separate (recommended)",
+        ["Separate (recommended)", "Included (as in the slides)"], default="Separate (recommended)", key="hol_mode",
         help="Holiday weeks move around the calendar and are far from typical. Separating them shows what a regular "
              "week in each month looks like; including them matches the numbers in our slides.")
     separate = hol_mode != "Included (as in the slides)"
