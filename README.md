@@ -5,6 +5,8 @@ Team 7, BANA 212 (Data and Programming for Analytics): Brandt Tabula, Celine Sun
 
 **Live app:** https://broadway-box-office-forecast-rfdeuj6zxkws6vdrvmt3p4.streamlit.app
 
+![Tearing off a forecast ticket in the app](assets/ticket-tear.gif)
+
 ## What's in the app
 
 A planning tool for producers, styled after the team's slide deck. The tool comes first:
