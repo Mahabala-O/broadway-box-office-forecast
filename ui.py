@@ -223,6 +223,41 @@ a.jump:hover {{ border-color: {RED}; color: {RED} !important; }}
 .js-plotly-plot .nsewdrag, .js-plotly-plot .drag {{ cursor: default !important; }}
 .st-key-fc_chart .nsewdrag, .st-key-season_chart .nsewdrag, .st-key-wi_chart .nsewdrag {{ cursor: pointer !important; }}
 
+/* ---- a little showmanship ---- */
+.curtain {{ position: fixed; inset: 0; z-index: 1000000; display: flex; pointer-events: none; }}
+.curtain div {{ flex: 1; background: repeating-linear-gradient(90deg, #7E141C 0 22px, #A8262F 22px 46px, #8E1B24 46px 60px);
+  box-shadow: inset 0 -10px 0 #C9A24B; animation: curtain-l 1.5s .35s cubic-bezier(.7,0,.25,1) forwards; }}
+.curtain .r {{ animation-name: curtain-r; }}
+@keyframes curtain-l {{ to {{ transform: translateX(-104%); }} }}
+@keyframes curtain-r {{ to {{ transform: translateX(104%); }} }}
+.bulbs {{ display: inline-flex; gap: 4px; margin-right: 10px; transform: translateY(-3px); }}
+.bulbs i {{ width: 7px; height: 7px; border-radius: 50%; background: #F2C14E; box-shadow: 0 0 6px #F2C14E;
+  animation: bulb 1.6s ease-in-out infinite; }}
+.bulbs i:nth-child(2) {{ animation-delay: .2s; }} .bulbs i:nth-child(3) {{ animation-delay: .4s; }}
+.bulbs i:nth-child(4) {{ animation-delay: .6s; }} .bulbs i:nth-child(5) {{ animation-delay: .8s; }}
+@keyframes bulb {{ 0%, 100% {{ opacity: 1; }} 50% {{ opacity: .25; box-shadow: none; }} }}
+.stats .s {{ animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }}
+.stats .s:nth-child(2) {{ animation-delay: .08s; }} .stats .s:nth-child(3) {{ animation-delay: .16s; }}
+.stats .s:nth-child(4) {{ animation-delay: .24s; }}
+@keyframes rise {{ from {{ opacity: 0; transform: translateY(12px); }} to {{ opacity: 1; transform: none; }} }}
+.cal .m {{ transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }}
+.cal .m:hover {{ transform: translateY(-3px) rotate(-.6deg); box-shadow: 0 6px 14px rgba(35,26,22,.12); border-color: {RED}; }}
+.shortlist-head {{ display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; margin: 18px 0 6px 0; }}
+.shortlist {{ display: flex; gap: 10px; flex-wrap: wrap; }}
+.ministub {{ background: {RED}; color: {PAPER}; border-radius: 10px; padding: 8px 12px; min-width: 128px;
+  border-left: 2px dashed rgba(255,248,239,.8); animation: drop .45s cubic-bezier(.2,.8,.2,1) both; }}
+.ministub .k {{ font-family: {MONO} !important; font-weight: 700; font-size: .6rem; letter-spacing: .12em; text-transform: uppercase; opacity: .9; }}
+.ministub .d {{ font-family: {DISPLAY} !important; font-size: 1.25rem; line-height: 1.1; }}
+.ministub .v {{ font-family: {DISPLAY} !important; font-size: 1.5rem; line-height: 1; }}
+.ministub .r {{ font-size: .78rem; opacity: .92; }}
+@keyframes drop {{ from {{ opacity: 0; transform: translateY(-16px) rotate(-6deg); }} to {{ opacity: 1; transform: none; }} }}
+.stats {{ margin-bottom: 1.2rem; }}
+@media (prefers-reduced-motion: reduce) {{
+  .curtain {{ display: none; }}
+  .bulbs i, .stats .s, .ministub {{ animation: none !important; }}
+  .cal .m:hover {{ transform: none; }}
+}}
+
 .footer {{ display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 2px dashed {RULE};
   margin-top: 3rem; padding-top: 14px; font-family: {MONO}; color: {MUTED}; font-size: 0.82rem; }}
 </style>

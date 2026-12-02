@@ -219,6 +219,32 @@ def sarimax_one_step(res, log_y: pd.Series, exog: pd.DataFrame) -> pd.Series:
     return np.exp(res.apply(log_y, exog=exog).get_prediction().predicted_mean)
 
 
+def horizon_multipliers(log_y: pd.Series, exog: pd.DataFrame, cols: list[str], horizon: int = 52) -> list[float]:
+    """How much wider the planning range should be h weeks ahead than one week ahead.
+
+    Parameters are estimated on data before 2013. From 25 starting points four weeks apart
+    (end of 2012 to end of 2014) we forecast up to `horizon` weeks ahead (a dynamic prediction:
+    after the starting week the model only uses its own forecasts) and take the 90th percentile
+    of the absolute percentage miss at each horizon. The result is smoothed, forced to never
+    shrink, and divided by the one-week-ahead value.
+    """
+    gross = np.exp(log_y)
+    res = fit_sarimax(log_y[log_y.index < TRAIN_END], exog.loc[exog.index < TRAIN_END, cols])
+    full = SARIMAX(log_y, exog=exog[cols], order=SARIMAX_ORDER, seasonal_order=SARIMAX_SEASONAL,
+                   enforce_stationarity=False, enforce_invertibility=False).filter(res.params)
+    origins = pd.date_range("2012-12-30", "2014-12-28", freq="28D")
+    errs = np.full((len(origins), horizon), np.nan)
+    for k, o in enumerate(origins):
+        fut = log_y.index[log_y.index > o][:horizon]
+        fc = np.exp(full.get_prediction(start=fut[0], end=fut[-1], dynamic=fut[0]).predicted_mean.to_numpy())
+        errs[k, :len(fut)] = np.abs(gross[fut].to_numpy() / fc - 1)
+    p90 = np.nanquantile(errs, 0.9, axis=0)
+    smooth = pd.Series(p90).rolling(5, center=True, min_periods=1).median().to_numpy()
+    mult = np.maximum.accumulate(smooth / smooth[0])
+    mult[0] = 1.0
+    return [round(float(x), 4) for x in mult]
+
+
 def metrics(actual, pred) -> dict:
     actual, pred = np.asarray(actual, float), np.asarray(pred, float)
     err = actual - pred
@@ -435,6 +461,10 @@ def main(allow_mismatch: bool) -> int:
         demos[name] = float(np.exp(s_finals[name].forecast(
             1, exog=sarimax_exog(future_idx[:1], origin, cols)).iloc[0]))
     demo = demos["SARIMAX"]
+    print("Planning-range growth by horizon (multi-step validation) ...")
+    horizon_mult = {name: horizon_multipliers(log_y, exogs[name], cols) for name, cols in SARIMAX_VARIANTS.items()}
+    for name, mult in horizon_mult.items():
+        print(f"  info  {name}: x{mult[3]:.2f} at 4 weeks, x{mult[12]:.2f} at 13, x{mult[25]:.2f} at 26, x{mult[51]:.2f} at 52")
     check("SARIMAX forecast for 2020-03-08 ($M)", demo / 1e6, EXPECTED_DEMO)
     print(f"  new   SARIMAX + all holidays forecast for 2020-03-08: ${demos['SARIMAX + all holidays'] / 1e6:.2f}M")
 
@@ -492,6 +522,7 @@ def main(allow_mismatch: bool) -> int:
         "band_coverage_pct": coverage,
         "band_rule": "90th percentile of absolute SARIMAX errors, validation years 2013-2015",
         "bands": bands,
+        "horizon_multipliers": horizon_mult,
         "demo_forecast_2020_03_08": demo,
         "demo_forecasts": demos,
         "features": FEATURES,

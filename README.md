@@ -9,8 +9,8 @@ Team 7, BANA 212 (Data and Programming for Analytics): Brandt Tabula, Celine Sun
 
 A planning tool for producers, styled after the team's slide deck. The tool comes first:
 
-1. **Plan ahead (interactive prediction):** pick a forecast and a week to see what Broadway will likely take in over the 12 weeks after March 1, 2020, the range to budget for (wider on holiday weeks), and an estimate for your own show from its typical weekly gross. The what-if models (linear regression, random forest) take a date, last week's revenue and the number of shows. The season planner takes any date, a shortcut (Thanksgiving, Presidents' Day, Easter…) or a click on the chart and says what that week usually brings and what to do. The address bar always links to the current view, so a selection can be shared.
-2. **Executive summary:** the data, why it matters and what we found, a month-by-month action calendar, and the team credits.
+1. **Plan ahead (interactive prediction):** pick any day, or jump to a holiday (Easter, Memorial Day, July 4, Labor Day, Thanksgiving, Christmas, New Year's, Presidents' Day), to see what Broadway would likely have taken in that week in the year after March 1, 2020, and the range to budget for. The range is wider for holiday weeks and grows the further ahead you look. The result is a ticket: tear off its stub (drag or tap) to collect weeks in a shortlist with their combined revenue. An estimate for your own show uses its typical weekly gross. The what-if models (linear regression, random forest) take a date, last week's revenue and the number of shows. The season planner takes any date in any year and says what that week usually brings and what to do. The address bar always links to the current view.
+2. **Executive summary:** the headline numbers, then the data, why it matters and what we found, a month-by-month action calendar, and the team credits.
 3. **Descriptive analytics:** growth by season, monthly and weekly patterns (holiday weeks can be separated out), each holiday measured against its own month, attendance vs. price, the holiday peak, where seats go unsold, and week-to-week spread.
 4. **Model performance:** SARIMAX (as in the slides), SARIMAX + all holidays, linear regression, random forest and two baselines on a 204-week holdout (2016-04-03 to 2020-03-01), with predicted vs. actual, accuracy on holiday vs. regular weeks, error by month and the best hyperparameters.
 
@@ -21,6 +21,7 @@ Headline result: SARIMAX misses an average week by about $1.9M, 32% better than 
 ```
 app.py                 Streamlit app (loads saved files only, never trains)
 ui.py                  Styling and HTML building blocks that match the slide deck
+ticket.py              The tear-off forecast ticket (a small Streamlit custom component)
 calendar_features.py   Holiday calendar and calendar features, shared by training and the app
 train_and_save.py      Builds the data, validates, scores the holdout, fits and saves the models
 requirements.txt       Pinned versions (the pickled models depend on them)

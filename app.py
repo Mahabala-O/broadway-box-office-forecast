@@ -19,6 +19,7 @@ import streamlit as st
 from statsmodels.tsa.statespace.sarimax import SARIMAXResults
 
 import ui
+from ticket import tear_ticket
 from calendar_features import HOLIDAY_GROUPS, HOLIDAY_NOTES, HOLIDAYS, calendar_features, holiday_labels, sarimax_exog
 from ui import BLUSH, INK, MUTED, PAPER, RED, RULE, SAND, TAUPE
 
@@ -182,6 +183,17 @@ def week_ending(d) -> pd.Timestamp:
     return d + pd.Timedelta(days=6 - d.dayofweek)
 
 
+def week_label(sunday, year: bool = True) -> str:
+    """'Mar 2–8, 2020' for the Monday–Sunday week ending on `sunday`."""
+    sun = pd.Timestamp(sunday)
+    mon = sun - pd.Timedelta(days=6)
+    text = f"{mon:%b} {mon.day}–{sun.day}" if mon.month == sun.month else f"{mon:%b} {mon.day}–{sun:%b} {sun.day}"
+    return f"{text}, {sun.year}" if year else text
+
+
+SHORT = {"Easter & spring break": "Easter"}
+
+
 def holiday_of(sunday: pd.Timestamp):
     lbl = holiday_labels(pd.DatetimeIndex([sunday])).iloc[0]
     return lbl if isinstance(lbl, str) else None
@@ -294,8 +306,10 @@ if "qp_loaded" not in st.session_state:
     qp = st.query_params
     if qp.get("model") in MODEL_CODES:
         st.session_state["plan_model"] = MODEL_CODES[qp["model"]]
-    if str(qp.get("week", "")).isdigit():
-        st.session_state["fc_week_from_url"] = int(qp["week"])
+    try:
+        st.session_state["fc_from_url"] = week_ending(qp["fcweek"])
+    except (KeyError, ValueError, TypeError):
+        pass
     for key, param in (("plan_date", "date"), ("wi_date", "whatif")):
         try:
             st.session_state[key] = pd.Timestamp(qp[param]).date()
@@ -309,7 +323,11 @@ share_params: dict[str, str] = {}
 # --------------------------------------------------------------------------
 # Top bar and tabs
 # --------------------------------------------------------------------------
-ui.html('<div class="topbar"><span class="brand"><span class="dot"></span>Broadway Box Office Seasonality</span>'
+curtain = ("" if st.session_state.get("curtain_done") else
+           '<div class="curtain" aria-hidden="true"><div class="l"></div><div class="r"></div></div>')
+st.session_state["curtain_done"] = True
+ui.html(f'{curtain}<div class="topbar"><span class="brand"><span class="bulbs" aria-hidden="true">'
+        f'{"<i></i>" * 5}</span>Broadway Box Office Seasonality</span>'
         '<span class="meta">BANA 212 · Team 7 · Playbill data, 1985–2020</span></div>')
 tab_plan, tab_sum, tab_desc, tab_model = st.tabs(["01 · Plan ahead", "02 · Executive summary",
                                                  "03 · Descriptive analytics", "04 · Model performance"])
@@ -319,10 +337,11 @@ tab_plan, tab_sum, tab_desc, tab_model = st.tabs(["01 · Plan ahead", "02 · Exe
 # ==========================================================================
 with tab_plan:
     ui.section_head("Interactive prediction", "Plan the weeks ahead",
-                    "See what Broadway will likely take in each week and the range to budget for. Further down, look "
-                    "up what any date of the year usually brings.", first=True)
-    ui.html('<div class="banner slim"><b>Historical demo</b> · Our data ends on March 1, 2020, so the forecast shows '
-            'the 12 weeks after that, as they looked at the time. COVID-19 closed Broadway on March 12.</div>')
+                    "Pick a week, or jump to a holiday, to see what Broadway will likely take in and the range to "
+                    "budget for. Further down, look up what any date usually brings.", first=True)
+    ui.html('<div class="banner slim"><b>Historical demo</b> · Our data ends on March 1, 2020, so this forecasts the '
+            'year after that (March 2020 to February 2021) as it looked at the time. COVID-19 closed Broadway on '
+            'March 12, so those weeks never happened.</div>')
 
     model_name = st.segmented_control(
         "Forecast", list(PLAIN), format_func=PLAIN.get, key="plan_model",
@@ -334,54 +353,90 @@ with tab_plan:
     share_params["model"] = CODE_OF[model_name]
 
     if model_name in SARIMAX_MODELS:
-        future = pd.date_range(DATA_END + pd.Timedelta(days=7), periods=12, freq="7D")
+        H = 52
+        future = pd.date_range(DATA_END + pd.Timedelta(days=7), periods=H, freq="7D")
         exog = sarimax_exog(future, TIME_ORIGIN, meta["sarimax_variants"][model_name])
-        fc = np.exp(models[model_name].get_forecast(12, exog=exog).predicted_mean.to_numpy())
+        fc = np.exp(models[model_name].get_forecast(H, exog=exog).predicted_mean.to_numpy())
         hol_lbl = holiday_labels(future)
-        half = np.array([band_for(model_name, h) for h in hol_lbl])
-        opts = [f"{d:%b} {d.day}" + (" ✦" if isinstance(h, str) else "") for d, h in zip(future, hol_lbl)]
+        mult = np.array((meta.get("horizon_multipliers", {}).get(model_name) or [1.0] * H)[:H])
+        half = np.array([band_for(model_name, h) for h in hol_lbl]) * mult
+        labels = [week_label(x) for x in future]
         FC_CURVE = 3
-        if "fc_week_from_url" in st.session_state:
-            n = st.session_state.pop("fc_week_from_url")
-            if 1 <= n <= 12:
-                st.session_state["fc_pick"] = opts[n - 1]
-        if st.session_state.get("fc_pick") not in opts:
-            saved = st.session_state.get("fc_saved")
-            st.session_state["fc_pick"] = saved if saved in opts else opts[0]
+        first_wk, last_wk = future[0], future[-1]
+        quick = {"Next week": first_wk}
+        for dd, hh in zip(future, hol_lbl):
+            if isinstance(hh, str) and SHORT.get(hh, hh) not in quick:
+                quick[SHORT.get(hh, hh)] = dd
+
+        if "fc_from_url" in st.session_state:
+            st.session_state["fc_sel"] = st.session_state.pop("fc_from_url")
+        sel = st.session_state.get("fc_sel")
+        if sel is None or not (first_wk <= pd.Timestamp(sel) <= last_wk):
+            sel = first_wk
+        st.session_state["fc_sel"] = week_ending(sel)
+        if "fc_day" not in st.session_state or week_ending(st.session_state["fc_day"]) != st.session_state["fc_sel"]:
+            st.session_state["fc_day"] = st.session_state["fc_sel"].date()
+
+        def _set_sel(sunday):
+            st.session_state["fc_sel"] = week_ending(sunday)
+            st.session_state["fc_day"] = week_ending(sunday).date()
+
+        def _fc_day():
+            if st.session_state.get("fc_day"):
+                st.session_state["fc_sel"] = week_ending(st.session_state["fc_day"])
+
+        def _fc_quick():
+            name = st.session_state.get("fc_quick")
+            if name:
+                _set_sel(quick[name])
+                st.session_state["fc_quick"] = None
 
         def _fc_click():
             p = selected_point("fc_chart", curve=FC_CURVE)
             if p is not None:
-                st.session_state["fc_pick"] = opts[int(p["point_index"])]
+                _set_sel(future[int(p["point_index"])])
 
-        ui.html('<div class="pill-hint">Choose a week ending · ✦ holiday week · or click a point on the chart</div>')
-        st.pills("Week ending", opts, key="fc_pick", selection_mode="single", label_visibility="collapsed")
-        i = opts.index(st.session_state["fc_pick"]) if st.session_state.get("fc_pick") in opts else 0
-        share_params["week"] = str(i + 1)
-        st.session_state["fc_saved"] = opts[i]
+        c1, _ = st.columns([1, 3])
+        c1.date_input("Pick any day", key="fc_day", min_value=(first_wk - pd.Timedelta(days=6)).date(),
+                      max_value=last_wk.date(), on_change=_fc_day, format="MM/DD/YYYY",
+                      help="Any day from March 2, 2020 to February 28, 2021. We forecast the Monday–Sunday week "
+                           "it falls in.")
+        st.pills("Or jump to", list(quick), key="fc_quick", selection_mode="single", on_change=_fc_quick,
+                 help="Holidays inside the forecast year. Each jumps to that holiday's week.")
+        i = int(np.flatnonzero(future == st.session_state["fc_sel"])[0])
         d, f, hw, h = future[i], fc[i], half[i], hol_lbl.iloc[i]
+        share_params["fcweek"] = str(d.date())
         sw = season_week_of(d)
-        kind = f"{h} week" if isinstance(h, str) else "Regular week"
+        kind = f"{SHORT.get(h, h)} week" if isinstance(h, str) else "Regular week"
+        ahead = i + 1
+        tid = f"{CODE_OF[model_name]}|{d.date()}"
+        shortlist = st.session_state.setdefault("shortlist", [])
+        saved = any(x["id"] == tid for x in shortlist)
 
         c1, c2 = st.columns([1, 1.6])
         with c1:
-            ui.html(f"""
-            <div class="fticket">
-              <div class="fmain">
-                <div class="k">Likely Broadway revenue</div>
-                <div class="fval">{money(f)}</div>
-                <div class="trio">
-                  <div><div class="k">Plan for at least</div><div class="v">{money(f - hw, 1)}</div></div>
-                  <div><div class="k">Could reach</div><div class="v">{money(f + hw, 1)}</div></div>
-                </div>
-                <div class="fnote">In our four test years, {coverage_for(model_name, h):.0f}% of
-                  {'holiday' if isinstance(h, str) else 'regular'} weeks landed inside this range.</div>
+            widen = (f" It's {ahead} weeks out, so the range is {mult[i]:.1f}× wider than for next week."
+                     if mult[i] > 1.05 else "")
+            main_html = f"""
+              <div class="k">Likely Broadway revenue</div>
+              <div class="fval">{money(f)}</div>
+              <div class="trio">
+                <div><div class="k">Plan for at least</div><div class="v">{money(f - hw, 1)}</div></div>
+                <div><div class="k">Could reach</div><div class="v">{money(f + hw, 1)}</div></div>
               </div>
-              <div class="fstub"><div class="k">Week ending</div><div class="d">{d:%b} {d.day}</div>
-                <div class="k">{d:%Y}</div><div class="kind">{kind}</div></div>
-            </div>""")
+              <div class="fnote">In our four test years, {coverage_for(model_name, h):.0f}% of
+                {'holiday' if isinstance(h, str) else 'regular'} weeks landed inside this kind of range.{widen}</div>"""
+            hint = '<div class="hint">Saved ✓</div>' if saved else '<div class="hint">Tear to save ➜</div>'
+            stub_html = (f'<div class="k">Week of</div><div class="d">{week_label(d, year=False)}</div>'
+                         f'<div class="k">{d:%Y}</div><div class="kind">{kind}</div>{hint}')
+            res = tear_ticket(main_html, stub_html, tid, saved, key="fc_ticket")
+            torn = getattr(res, "torn", None)
+            if torn == tid and not saved:
+                shortlist.append({"id": tid, "label": labels[i], "kind": kind, "likely": float(f),
+                                  "lo": float(f - hw), "hi": float(f + hw), "model": PLAIN[model_name]})
+                st.rerun()
             ui.html(f'<div class="caption" style="margin-top:12px">This time of year is usually <b>{zone(wk.loc[sw, "gross"])}</b> '
-                    f'({pct(wk.loc[sw, "gross"])} vs. an average week). See the season planner below for what to do.</div>')
+                    f'({pct(wk.loc[sw, "gross"])} vs. an average week). The season planner below says what to do.</div>')
             yours = st.number_input(
                 "Your show's typical weekly gross ($ thousands)", 50, 5000, 950, 25, key="yours",
                 help="Your average weekly gross over the last few months. We scale the Broadway forecast by your "
@@ -390,14 +445,15 @@ with tab_plan:
             sh = yours * 1e3 / RECENT_BROADWAY
             rel = f / RECENT_BROADWAY - 1
             ui.html(f'<div class="caption">Your show: likely <b>{money(f * sh)}</b>, at least {money((f - hw) * sh)}, '
-                    f'up to {money((f + hw) * sh)}. This week Broadway is forecast {abs(rel):.0%} '
+                    f'up to {money((f + hw) * sh)}. That week Broadway is forecast {abs(rel):.0%} '
                     f'{"above" if rel >= 0 else "below"} its recent average, and we assume you keep your {sh:.1%} share.</div>')
         with c2:
             hist = weekly.dropna(subset=["gross_grid"]).tail(20)
             fig = go.Figure()
             fig.add_trace(go.Scatter(x=hist["week_ending"], y=hist["gross_grid"] / 1e6, name="What Broadway took in",
                                      line=dict(color=INK, width=2.4),
-                                     hovertemplate="Week ending %{x|%b %d, %Y}<br>Broadway took in $%{y:.1f}M<extra></extra>"))
+                                     customdata=[week_label(x) for x in hist["week_ending"]],
+                                     hovertemplate="Week of %{customdata}<br>Broadway took in $%{y:.1f}M<extra></extra>"))
             fig.add_trace(go.Scatter(x=list(future) + list(future[::-1]),
                                      y=list((fc + half) / 1e6) + list((fc - half)[::-1] / 1e6),
                                      fill="toself", fillcolor="rgba(233,201,204,0.7)", line=dict(width=0),
@@ -406,39 +462,63 @@ with tab_plan:
                                      y=[hist["gross_grid"].iloc[-1] / 1e6, fc[0] / 1e6], mode="lines",
                                      line=dict(color=RED, width=2, dash="dot"), showlegend=False, hoverinfo="skip"))
             fig.add_trace(go.Scatter(
-                x=future, y=fc / 1e6, name="Forecast", mode="lines+markers", line=dict(color=RED, width=3, dash="dash"),
-                marker=dict(size=[15 if isinstance(x, str) else 11 for x in hol_lbl],
+                x=future, y=fc / 1e6, name="Forecast", mode="lines+markers", line=dict(color=RED, width=2.4, dash="dash"),
+                marker=dict(size=[13 if isinstance(x, str) else 7 for x in hol_lbl],
                             symbol=["diamond" if isinstance(x, str) else "circle" for x in hol_lbl], color=RED),
-                customdata=np.c_[(fc - half) / 1e6, (fc + half) / 1e6, hol_lbl.fillna("Regular week")],
-                hovertemplate="Week ending %{x|%b %d}<br>Likely $%{y:.1f}M (range $%{customdata[0]:.1f}M–"
+                customdata=np.c_[(fc - half) / 1e6, (fc + half) / 1e6,
+                                 [f"{SHORT.get(x, x)} week" if isinstance(x, str) else "Regular week" for x in hol_lbl],
+                                 labels],
+                hovertemplate="Week of %{customdata[3]}<br>Likely $%{y:.1f}M (range $%{customdata[0]:.1f}M–"
                               "$%{customdata[1]:.1f}M)<br>%{customdata[2]} · click to select<extra></extra>"))
             fig.add_trace(go.Scatter(x=[d], y=[f / 1e6], mode="markers", showlegend=False, hoverinfo="skip",
-                                     marker=dict(size=24, color="rgba(0,0,0,0)", line=dict(color=INK, width=2.5))))
-            ui.style(fig, height=420)
+                                     marker=dict(size=22, color="rgba(0,0,0,0)", line=dict(color=INK, width=2.5))))
+            fig.add_vline(x=pd.Timestamp("2020-03-12"), line_color=MUTED, line_width=1, line_dash="dot")
+            fig.add_annotation(x=pd.Timestamp("2020-03-12"), y=1, yref="paper", text="COVID closure", showarrow=False,
+                               xanchor="left", xshift=4, font=dict(family=ui.MONO, size=11, color=MUTED))
+            ui.style(fig, height=430)
             fig.update_yaxes(tickprefix="$", ticksuffix="M")
             st.plotly_chart(clickable(fig), key="fc_chart", on_select=_fc_click, selection_mode="points",
                             width="stretch", config=ui.PLOT_CONFIG)
+
+        # ---- shortlist built from torn-off stubs ----
+        if shortlist:
+            stubs = "".join(f'<div class="ministub"><div class="k">{x["kind"]}</div><div class="d">{x["label"]}</div>'
+                            f'<div class="v">{money(x["likely"], 1)}</div><div class="r">{money(x["lo"], 1)}–'
+                            f'{money(x["hi"], 1)}</div></div>' for x in shortlist)
+            tot, floor = sum(x["likely"] for x in shortlist), sum(x["lo"] for x in shortlist)
+            ui.html(f'<div class="shortlist-head"><span class="kv">Your shortlist · {len(shortlist)} '
+                    f'week{"s" if len(shortlist) > 1 else ""}</span><span class="caption" style="margin:0">Together: '
+                    f'likely <b>{money(tot, 1)}</b>; plan for at least {money(floor, 1)}</span></div>'
+                    f'<div class="shortlist">{stubs}</div>')
+            if st.button("Clear shortlist", key="sl_clear", type="tertiary"):
+                st.session_state["shortlist"] = []
+                st.rerun()
+        else:
+            ui.html('<div class="note">Tip: tear off a ticket stub (drag it right or tap it) to collect weeks in a '
+                    'shortlist and see their combined revenue.</div>')
+
         b = BANDS[model_name]
         ui.caption(f"Black is what Broadway actually took in; red dashes are the forecast and the shaded area is the range "
                    f"to budget for. The range is wider on holiday weeks (◆), ±{money(b['holiday'], 1)} instead of "
-                   f"±{money(b['regular'], 1)}, because holidays are harder to call.")
+                   f"±{money(b['regular'], 1)} next week, and it keeps widening the further ahead you look. These weeks "
+                   "never happened: COVID-19 closed Broadway on March 12, 2020.")
         with st.expander("How the forecast and range are calculated"):
             ui.html(f"""<div class="caption">The forecast comes from {model_name}, a time-series model (SARIMAX, order
               (1,1,1) with a 52-week seasonal term) of log weekly revenue, with week-of-year, month and holiday-week
               inputs. Its parameters were estimated on data before April 2016 and it was then run through every week to
-              March 1, 2020. The range is the 90th percentile of its one-week-ahead misses in the 2013–15 validation
-              years, measured separately for regular weeks (±{money(b['regular'])}) and holiday weeks
-              (±{money(b['holiday'])}). In the 2016–20 test it covered {bands_tbl.loc[model_name, 'coverage_regular']:.0f}%
-              of regular and {bands_tbl.loc[model_name, 'coverage_holiday']:.0f}% of holiday weeks. Our slides used one
-              ±{money(BAND_SLIDES)} band for every week. Weeks further ahead are less certain than the range suggests,
-              since it was measured one week ahead.</div>""")
-        with st.expander("All 12 weeks as a table"):
+              March 1, 2020. For next week the range is the 90th percentile of its one-week-ahead misses in the 2013–15
+              validation years, measured separately for regular weeks (±{money(b['regular'])}) and holiday weeks
+              (±{money(b['holiday'])}); in the 2016–20 test it covered {bands_tbl.loc[model_name, 'coverage_regular']:.0f}%
+              of regular and {bands_tbl.loc[model_name, 'coverage_holiday']:.0f}% of holiday weeks. For weeks further out
+              the range is scaled up by how much the misses grew when the same model forecast 1 to 52 weeks ahead from
+              25 starting points in 2013–14 (×{mult[12]:.1f} at 13 weeks, ×{mult[25]:.1f} at 26, ×{mult[51]:.1f} at 52).
+              Our slides used one ±{money(BAND_SLIDES)} band for every week.</div>""")
+        with st.expander("All 52 weeks as a table"):
             rows = []
-            for dd, ff, hh, hw_ in zip(future, fc, hol_lbl, half):
-                rows.append([f"{dd:%b %d, %Y}", hh if isinstance(hh, str) else "Regular week", money(ff),
+            for lab, ff, hh, hw_, dd in zip(labels, fc, hol_lbl, half, future):
+                rows.append([lab, SHORT.get(hh, hh) if isinstance(hh, str) else "Regular week", money(ff),
                              money(ff - hw_), money(ff + hw_), zone(wk.loc[season_week_of(dd), "gross"])])
-            ui.table(["Week ending", "Type of week", "Likely", "Plan for at least", "Could reach",
-                      "Usual demand"], rows)
+            ui.table(["Week of", "Type of week", "Likely", "Plan for at least", "Could reach", "Usual demand"], rows)
 
     else:
         ui.html('<div class="caption">Change the inputs to see how this model responds. These models lean almost '
@@ -491,7 +571,7 @@ with tab_plan:
                 <div class="fnote"><b>{change * 100:+.1f}%</b> vs. last week's {money(last_rev * 1e6, 1)}. In the test
                   years this model missed by {money(m.loc[model_name, 'MAE'], 1)} a week on average.</div>
               </div>
-              <div class="fstub"><div class="k">Week ending</div><div class="d">{sunday:%b} {sunday.day}</div>
+              <div class="fstub"><div class="k">Week of</div><div class="d">{week_label(sunday, year=False)}</div>
                 <div class="k">{sunday:%Y}</div></div>
             </div>""")
             with st.expander("What else the model assumes"):
@@ -553,7 +633,7 @@ with tab_plan:
     ui.html(f"""
     <div class="card planner">
       <div>
-        <div class="tag">Week ending {sunday:%a %b %d, %Y}</div>{hol_chip}
+        <div class="tag">Week of {week_label(sunday)}</div>{hol_chip}
         <div class="big {'red' if z in ('Peak', 'Strong') else ''}">{pct(r['gross'])}</div>
         <p>Broadway's usual take this week vs. an average week · <b>{z}</b></p>
       </div>
@@ -575,7 +655,7 @@ with tab_plan:
         hovertemplate="Week of ~%{customdata[0]}: %{y:+.0f}% vs. an average week · %{customdata[1]}"
                       "<br>Click to plan this week<extra></extra>"))
     fig.add_hline(y=0, line_color=INK, line_width=1)
-    fig.add_annotation(x=w_sel, y=max(r["gross"], 0), text=f"{sunday:%b %d}", showarrow=True, arrowhead=0,
+    fig.add_annotation(x=w_sel, y=max(r["gross"], 0), text=week_label(sunday, year=False), showarrow=True, arrowhead=0,
                        ay=-26, ax=0, font=dict(family=ui.MONO, color=RED, size=12), arrowcolor=RED)
     ticks = [1, 14, 27, 40, 52]
     fig.update_xaxes(tickmode="array", tickvals=ticks, ticktext=[wk.loc[t, "date"] for t in ticks])
@@ -601,6 +681,12 @@ with tab_plan:
 # ==========================================================================
 with tab_sum:
     ui.section_head("Executive summary", "The calendar is the one thing you can plan around", first=True)
+    ui.stats([
+        (pct(peak["gross"]), "Christmas-to-New Year's week vs. an average week"),
+        (f"{feb['capacity'].min():.0f}%", "full: theaters in early February, the emptiest of the year"),
+        (money(m.loc[BEST, "MAE"], 1), "average weekly miss of our best forecast"),
+        (f"±{money(best_b['regular'], 1)}", f"weekly budget buffer (±{money(best_b['holiday'], 1)} in holiday weeks)"),
+    ])
     ui.cards([
         {"tag": "The data and what we predict",
          "body": "Playbill's weekly box office reports for every Broadway show from June 1985 to March 2020: 47,524 "
@@ -617,12 +703,6 @@ with tab_sum:
                  f"input, misses a typical week by <span class='hl'>{money(m.loc[HOL_MODEL, 'MAE'], 1)}</span>, "
                  f"{m.loc[HOL_MODEL, 'MAE_vs_last_week_pct']:.0f}% better than assuming next week matches this week."},
     ], cols="g3")
-    ui.stats([
-        (pct(peak["gross"]), "Christmas-to-New Year's week vs. an average week"),
-        (f"{feb['capacity'].min():.0f}%", "full: theaters in early February, the emptiest of the year"),
-        (money(m.loc[BEST, "MAE"], 1), "average weekly miss of our best forecast"),
-        (f"±{money(best_b['regular'], 1)}", f"weekly budget buffer (±{money(best_b['holiday'], 1)} in holiday weeks)"),
-    ])
 
     ui.section_head("Takeaways", "What to do, month by month", small=True)
     mr = monthly_reg
@@ -981,8 +1061,8 @@ with tab_desc:
         fig.add_trace(go.Scatter(
             x=[MONTHS[mm - 1] for mm in hw_["month"]], y=hw_["gross_idx"], mode="markers", name="Holiday weeks",
             marker=dict(color=RED, size=6, opacity=0.75, line=dict(color=PAPER, width=0.5)),
-            customdata=np.c_[hw_["holiday"], hw_["week_ending"].dt.strftime("%b %d, %Y")],
-            hovertemplate="%{customdata[0]} · week ending %{customdata[1]}: %{y:.0f}<extra></extra>"))
+            customdata=np.c_[hw_["holiday"], [week_label(x) for x in hw_["week_ending"]]],
+            hovertemplate="%{customdata[0]} · week of %{customdata[1]}: %{y:.0f}<extra></extra>"))
     fig.add_hline(y=100, line_color=INK, line_width=1.2, line_dash="dash")
     ui.style(fig, height=420, legend=separate)
     fig.update_xaxes(categoryorder="array", categoryarray=MONTHS)
