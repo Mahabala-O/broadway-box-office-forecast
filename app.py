@@ -328,7 +328,7 @@ curtain = ("" if st.session_state.get("curtain_done") else
 st.session_state["curtain_done"] = True
 ui.html(f'{curtain}<div class="topbar"><span class="brand"><span class="bulbs" aria-hidden="true">'
         f'{"<i></i>" * 5}</span>Broadway Box Office Seasonality</span>'
-        '<span class="meta">BANA 212 · Team 7 · Playbill data, 1985–2020</span></div>')
+        '<span class="meta">BANA 212 · Team 7 · Brandt Tabula · Celine Sun · Huong Le · Mikhail Orlov</span></div>')
 tab_plan, tab_sum, tab_desc, tab_model = st.tabs(["01 · Plan ahead", "02 · Executive summary",
                                                  "03 · Descriptive analytics", "04 · Model performance"])
 
