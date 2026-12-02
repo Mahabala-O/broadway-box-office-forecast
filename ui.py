@@ -93,7 +93,8 @@ header[data-testid="stHeader"] {{ background: transparent; }}
   [data-testid="stTabs"] [role="tablist"] {{ flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }}
   [data-testid="stTabs"] [role="tab"] {{ flex: 0 0 auto; padding: 8px 11px; }}
 }}
-[data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"] {{ display: none; }}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"],
+[data-testid="stTabs"] .react-aria-SelectionIndicator {{ display: none !important; }}
 
 /* Widget labels in the deck's mono style */
 [data-testid="stWidgetLabel"] p {{
