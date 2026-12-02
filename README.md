@@ -9,8 +9,8 @@ Team 7, BANA 212 (Data and Programming for Analytics): Brandt Tabula, Celine Sun
 
 A planning tool for producers, styled after the team's slide deck. The tool comes first:
 
-1. **Plan ahead (interactive prediction):** pick a model and a week to see Broadway's forecast revenue for the 12 weeks after March 1, 2020, with a planning band that widens for holiday weeks and a translation to your own show. Linear regression and random forest offer a what-if view (date, last week's revenue, shows running). A season planner takes any date, a shortcut (Thanksgiving, Presidents' Day, Easter…) or a click on the chart, and says what that week usually brings and what to do.
-2. **Executive summary:** the data, why it matters and what we found, plus a month-by-month action calendar.
+1. **Plan ahead (interactive prediction):** pick a forecast and a week to see what Broadway will likely take in over the 12 weeks after March 1, 2020, the range to budget for (wider on holiday weeks), and an estimate for your own show from its typical weekly gross. The what-if models (linear regression, random forest) take a date, last week's revenue and the number of shows. The season planner takes any date, a shortcut (Thanksgiving, Presidents' Day, Easter…) or a click on the chart and says what that week usually brings and what to do. The address bar always links to the current view, so a selection can be shared.
+2. **Executive summary:** the data, why it matters and what we found, a month-by-month action calendar, and the team credits.
 3. **Descriptive analytics:** growth by season, monthly and weekly patterns (holiday weeks can be separated out), each holiday measured against its own month, attendance vs. price, the holiday peak, where seats go unsold, and week-to-week spread.
 4. **Model performance:** SARIMAX (as in the slides), SARIMAX + all holidays, linear regression, random forest and two baselines on a 204-week holdout (2016-04-03 to 2020-03-01), with predicted vs. actual, accuracy on holiday vs. regular weeks, error by month and the best hyperparameters.
 

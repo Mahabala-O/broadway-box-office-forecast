@@ -49,7 +49,9 @@ html, body, .stApp, [data-testid="stAppViewContainer"] {{ background: {PAPER}; }
 .stApp, .stApp p, .stApp li, .stApp label, .stApp input, .stApp button, .stApp div {{ font-family: {SANS}; }}
 .stApp .eyebrow, .stApp .kicker, .stApp .tag, .stApp .kv, .stApp .source, .stApp .footer, .stApp .footer span,
 .stApp .timeline div, .stApp .range-labels, .stApp .range-labels span, .stApp .ticket .stat .k {{ font-family: {MONO} !important; }}
-.stApp .headline, .stApp .big, .stApp .num, .stApp .stats .v, .stApp .ticket h1, .stApp .ticket .stat .v {{ font-family: {DISPLAY} !important; }}
+.stApp .headline, .stApp .big, .stApp .num, .stApp .stats .v, .stApp .ticket h1, .stApp .ticket .stat .v,
+.stApp .fval, .stApp .fticket .v, .stApp .fstub .d, .stApp .brand {{ font-family: {DISPLAY} !important; }}
+.stApp .fticket .k, .stApp .fstub .kind, .stApp .topbar .meta, .stApp a.jump {{ font-family: {MONO} !important; }}
 .stApp {{ color: {INK}; }}
 header[data-testid="stHeader"] {{ background: transparent; }}
 [data-testid="stToolbar"], [data-testid="stDecoration"], #MainMenu {{ display: none !important; }}
@@ -188,6 +190,39 @@ table.deck tr.best td {{ background: #F2DADB; color: {RED}; font-weight: 700; }}
 .legend-row .chip {{ margin: 0 6px 0 0; }}
 .note {{ color: {MUTED}; font-size: 0.9rem; margin: 0.2rem 0 0.6rem 0; }}
 .pill-hint {{ font-family: {MONO}; font-size: 0.74rem; color: {MUTED}; letter-spacing: 0.06em; margin: -4px 0 4px 0; }}
+.topbar {{ display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 16px;
+  margin: -0.6rem 0 0.6rem 0; }}
+.topbar .brand {{ font-size: 1.7rem; color: {INK}; letter-spacing: 0.01em; line-height: 1; }}
+.topbar .brand .dot {{ display: inline-block; width: 13px; height: 13px; background: {RED}; border-radius: 3px;
+  margin-right: 9px; transform: translateY(-2px); }}
+.topbar .meta {{ font-size: 0.76rem; color: {MUTED}; letter-spacing: 0.12em; text-transform: uppercase; }}
+
+.fticket {{ display: flex; background: {TICKET}; color: {PAPER}; border-radius: 16px; position: relative; overflow: hidden; }}
+.fticket .fmain {{ flex: 1 1 auto; padding: 18px 22px 16px 22px; min-width: 0; }}
+.fticket .fstub {{ flex: 0 0 118px; border-left: 2px dashed rgba(255,248,239,0.85); padding: 18px 12px; position: relative;
+  text-align: center; display: flex; flex-direction: column; justify-content: center; }}
+.fticket .fstub:before, .fticket .fstub:after {{ content: ""; position: absolute; left: -13px; width: 24px; height: 24px;
+  border-radius: 50%; background: {PAPER}; }}
+.fticket .fstub:before {{ top: -12px; }} .fticket .fstub:after {{ bottom: -12px; }}
+.fticket .k {{ font-weight: 700; font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.92; }}
+.fticket .fval {{ font-size: clamp(2.8rem, 6vw, 3.8rem); line-height: 1; margin: 4px 0 8px 0; }}
+.fticket .trio {{ display: flex; gap: 26px; flex-wrap: wrap; }}
+.fticket .v {{ font-size: 1.7rem; line-height: 1.05; }}
+.fticket .fnote {{ font-size: 0.9rem; opacity: 0.95; margin-top: 10px; line-height: 1.4; }}
+.fticket .fstub .d {{ font-size: 2.3rem; line-height: 1; margin: 4px 0; }}
+.fticket .fstub .kind {{ font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; margin-top: 6px; line-height: 1.3; }}
+@media (max-width: 520px) {{ .fticket .fstub {{ flex-basis: 96px; }} .fticket .fmain {{ padding: 16px; }} }}
+
+.jumps {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 0.2rem 0 0.8rem 0; }}
+a.jump {{ font-weight: 700; font-size: 0.74rem; letter-spacing: 0.1em; text-transform: uppercase; color: {INK} !important;
+  text-decoration: none !important; border: 1.4px dashed {TAUPE}; border-radius: 999px; padding: 5px 12px; background: {SAND}; }}
+a.jump:hover {{ border-color: {RED}; color: {RED} !important; }}
+[id^="sec-"] {{ scroll-margin-top: 70px; }}
+
+/* Charts: only the clickable ones get a pointer; nothing looks draggable */
+.js-plotly-plot .nsewdrag, .js-plotly-plot .drag {{ cursor: default !important; }}
+.st-key-fc_chart .nsewdrag, .st-key-season_chart .nsewdrag, .st-key-wi_chart .nsewdrag {{ cursor: pointer !important; }}
+
 .footer {{ display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-top: 2px dashed {RULE};
   margin-top: 3rem; padding-top: 14px; font-family: {MONO}; color: {MUTED}; font-size: 0.82rem; }}
 </style>
@@ -201,10 +236,12 @@ def inject_css() -> None:
 # --------------------------------------------------------------------------
 # Building blocks
 # --------------------------------------------------------------------------
-def section_head(eyebrow: str, headline: str, dek: str = "", small: bool = False, first: bool = False) -> None:
+def section_head(eyebrow: str, headline: str, dek: str = "", small: bool = False, first: bool = False,
+                 anchor: str = "") -> None:
     cls = "headline sm" if small else "headline"
     wrap = "" if first else "section"
-    html(f"""<div class="{wrap}"><div class="eyebrow">{eyebrow}</div><div class="{cls}">{headline}</div>
+    ident = f' id="sec-{anchor}"' if anchor else ""
+    html(f"""<div class="{wrap}"{ident}><div class="eyebrow">{eyebrow}</div><div class="{cls}">{headline}</div>
              {f'<div class="dek">{dek}</div>' if dek else ''}</div>""")
 
 
